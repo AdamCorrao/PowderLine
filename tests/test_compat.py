@@ -58,7 +58,7 @@ def test_declarations_raises_when_only_some_present():
 
 
 def test_exact_versions_accepts_a_list_of_exact_versions():
-    assert [str(v) for v in exact_versions("x", ["==0.1.0", "== 0.1.1"])] == ["0.1.0", "0.1.1"]
+    assert [str(v) for v in exact_versions("x", ["==0.1.0", "==0.1.1"])] == ["0.1.0", "0.1.1"]
     assert format_versions(("==0.1.0", "==0.1.1")) == "==0.1.0, ==0.1.1"
 
 
@@ -307,3 +307,76 @@ def test_support_matrix_has_in_repo_gateways():
     assert "gsasii" in gateway_names
     assert "topas" in gateway_names
     assert "easydiffraction" in gateway_names
+
+
+# --- review fixes: declarations no recipe can satisfy, malformed declarations, copies ----
+
+
+def _wf(engines, cores, *, supported=("==0.1.0",), requires=("==0.1.0",)):
+    return schema_declarations(engine_schema_version="0.1.0", supported_engine_schemas=list(supported),
+                               requires_core_schema=requires,
+                               workflow_schemas={"demo.new": {"engine_schemas": engines, "core_schemas": cores}})
+
+
+def test_workflow_core_schemas_must_be_accepted_by_core():
+    with pytest.raises(ValueError, match=r"lists core schema 9\.9\.9, which core does not accept"):
+        _wf(["==0.1.0"], ["==9.9.9"])
+
+
+def test_workflow_core_schemas_must_be_required_with_its_engine_schemas():
+    # A workflow at engine 0.1.1 must list a core version engine 0.1.1 requires.
+    from powderline.compat import _check_workflow_schemas
+
+    supported = ("==0.1.0", "==0.1.1")
+    requires = {"==0.1.0": ("==0.1.0",), "==0.1.1": ("==0.1.0",)}
+    ok = {"demo.new": {"engine_schemas": ("==0.1.1",), "core_schemas": ("==0.1.0",)}}
+    _check_workflow_schemas(ok, supported, requires)
+    with pytest.raises(ValueError, match=r"engine schema ==0\.1\.1 is required with core schema ==0\.1\.1, none"):
+        _check_workflow_schemas(ok, supported, {"==0.1.0": ("==0.1.0",), "==0.1.1": ("==0.1.1",)})
+
+
+@pytest.mark.parametrize("bad, message", [
+    ("notamap", "workflow_schemas must be a mapping"),
+    ({"demo.new": ["==0.1.0"]}, r"must be a mapping declaring exactly engine_schemas and core_schemas"),
+    ({"demo.new": {"engine_schemas": "==0.1.0", "core_schemas": ["==0.1.0"]}}, "must be a non-empty list"),
+])
+def test_malformed_workflow_schemas_raise_value_error(bad, message):
+    with pytest.raises(ValueError, match=message):
+        schema_declarations(engine_schema_version="0.1.0", supported_engine_schemas=["==0.1.0"],
+                            requires_core_schema=["==0.1.0"], workflow_schemas=bad)
+
+
+@pytest.mark.parametrize("declared, message", [
+    (["==0.1.0", "==0.1"], "is not an exact version written '==X.Y.Z'"),
+    (["== 0.1.0"], "is not an exact version written '==X.Y.Z'"),
+    (["==0.1.0", "==0.1.0"], "lists a version more than once"),
+])
+def test_exact_versions_are_three_numbers_listed_once(declared, message):
+    with pytest.raises(ValueError, match=message):
+        exact_versions("supported_engine_schemas", declared)
+
+
+def test_a_requires_mapping_value_must_be_a_list():
+    with pytest.raises(ValueError, match=r"requires_core_schema\['==0\.1\.0'\] must be a non-empty list"):
+        schema_declarations(engine_schema_version="0.1.0", supported_engine_schemas=["==0.1.0"],
+                            requires_core_schema={"==0.1.0": "==0.1.0"})
+
+
+def test_declarations_refuse_workflow_schemas_for_an_unknown_workflow():
+    caps = {"name": "demo", "workflows": ("demo.one",), **_caps(),
+            "workflow_schemas": {"demo.onee": {"engine_schemas": ("==0.1.0",), "core_schemas": ("==0.1.0",)}}}
+    with pytest.raises(ValueError, match=r"declares workflow_schemas for \['demo.onee'\], which are not among"):
+        declarations(caps)
+
+
+def test_every_registered_gateway_restricts_only_its_own_workflows():
+    for name in registry.available():
+        caps = registry.get(name).capabilities()
+        assert set((declarations(caps) or {}).get("workflow_schemas") or {}) <= set(caps.get("workflows", ())), name
+
+
+def test_support_matrix_rows_are_copies(fake_gateway_declared):
+    row = next(r for r in support_matrix() if r["gateway"] == fake_gateway_declared)
+    row["workflow_schemas"]["x"] = {}
+    again = next(r for r in support_matrix() if r["gateway"] == fake_gateway_declared)
+    assert again["workflow_schemas"] == {}

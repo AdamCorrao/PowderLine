@@ -19,11 +19,19 @@ engine's list: it checks it, and matches intensity lists to it by orbit.
 - :func:`d_range` and :func:`d_range_on_data` turn a 2theta window into the d
   range; the zero shift and any other engine correction are not applied.
 
-**At d_min.** A reflection is kept when ``d >= d_min * (1 - D_MIN_REL_TOL)``:
-a reflection that lies exactly at the limit is in the list whichever way
-floating-point rounding falls (GSAS-II's ``GenHLaue`` keeps ``d >= d_min``).
+**At the limits.** A reflection is kept when
+``d_min * (1 - D_REL_TOL) <= d <= d_max * (1 + D_REL_TOL)``: one that lies
+exactly at a limit is in the list whichever way floating-point rounding falls.
+This is core's own rule. An engine decides in its own floating point (GSAS-II's
+``GenHLaue`` keeps ``d >= d_min``), so a reflection exactly at a limit can be in
+core's list and not in the engine's; a comparison with an engine's list must
+allow for that.
 
-Engine-free: imports gemmi and numpy only (enforced by an import-block test).
+The cell must fit the space group (:func:`powderline.symmetry.check_cell`);
+:func:`reflections` refuses one that does not.
+
+Engine-free: imports gemmi and PowderLine's own symmetry module (covered by the
+subprocess import-block test).
 """
 
 from __future__ import annotations
@@ -36,10 +44,11 @@ from typing import Iterable, Optional, Sequence
 
 import gemmi
 
-from powderline.symmetry import canonical_space_group
+from powderline.symmetry import canonical_space_group, check_cell
 
 __all__ = [
     "D_MIN_REL_TOL",
+    "D_REL_TOL",
     "Reflection",
     "d_range",
     "d_range_on_data",
@@ -50,8 +59,10 @@ __all__ = [
     "representative",
 ]
 
-#: Relative tolerance at d_min: a reflection within it of the limit is kept (see the module docstring).
-D_MIN_REL_TOL = 1e-10
+#: Relative tolerance at d_min and d_max: a reflection within it of a limit is kept (module docstring).
+D_REL_TOL = 1e-10
+#: The same tolerance under its first name.
+D_MIN_REL_TOL = D_REL_TOL
 
 HKL = tuple[int, int, int]
 
@@ -98,30 +109,36 @@ def reflections(space_group: str, cell: Sequence[float], d_min: float,
                 d_max: Optional[float] = None) -> list[Reflection]:
     """The reflection orbits with ``d_min <= d <= d_max``, absences removed; descending d, then hkl.
 
-    ``cell`` is ``(a, b, c, alpha, beta, gamma)`` in Angstrom and degrees.
-    ``d_max`` left out is unbounded.
+    ``cell`` is ``(a, b, c, alpha, beta, gamma)`` in Angstrom and degrees and
+    must fit the space group (``SymmetryError`` otherwise: every member of an
+    orbit then has the same d). ``d_max`` left out is unbounded. The limits
+    carry :data:`D_REL_TOL` (module docstring).
     """
     if not d_min > 0:
         raise ValueError(f"d_min must be > 0, got {d_min}")
+    check_cell(space_group, cell)
     sg = canonical_space_group(space_group)
     ops = sg.operations()
     asu = gemmi.ReciprocalAsu(sg)
     uc = gemmi.UnitCell(*cell)
-    lo = d_min * (1 - D_MIN_REL_TOL)
+    lo = d_min * (1 - D_REL_TOL)
+    hi = None if d_max is None else d_max * (1 + D_REL_TOL)
     hmax = [n + 1 for n in uc.get_hkl_limits(lo)]  # a margin of one index; the d test below is the cut
-    seen: dict[frozenset, Reflection] = {}
+    covered: set[HKL] = set()  # every member of an orbit already listed: each orbit is built once
+    out: list[Reflection] = []
     for h in range(-hmax[0], hmax[0] + 1):
         for k in range(-hmax[1], hmax[1] + 1):
             for l in range(-hmax[2], hmax[2] + 1):
-                if (h, k, l) == (0, 0, 0):
+                if (h, k, l) == (0, 0, 0) or (h, k, l) in covered:
                     continue
                 d = uc.calculate_d([h, k, l])
-                if d < lo or (d_max is not None and d > d_max) or ops.is_systematically_absent([h, k, l]):
+                if d < lo or (hi is not None and d > hi) or ops.is_systematically_absent([h, k, l]):
                     continue
                 members = _orbit(ops, (h, k, l))
-                if members not in seen:
-                    seen[members] = Reflection(_representative(asu, members), len(members), d)
-    return sorted(seen.values(), key=lambda r: (-r.d, r.hkl))
+                covered |= members
+                rep = _representative(asu, members)
+                out.append(Reflection(rep, len(members), uc.calculate_d(list(rep))))
+    return sorted(out, key=lambda r: (-r.d, r.hkl))
 
 
 @lru_cache(maxsize=None)

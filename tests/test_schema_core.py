@@ -1615,8 +1615,9 @@ def test_phase_core_validator_or_method_cannot_be_reused(name, body):
         "private attribute would replace core's silently; rename it")
 
 
-_OPEN_TYPE = ("has no parameter type: subclass Phase[RefinableParameter] (no bounds) or "
-              "Phase[BoundedRefinableParameter] (bounds); a deliberately generic subclass declares "
+_OPEN_TYPE = ("has no parameter type: parametrize it with RefinableParameter (no bounds) or "
+              "BoundedRefinableParameter (bounds), as in Phase[RefinableParameter] or "
+              "CellPhase[BoundedRefinableParameter]; a deliberately generic subclass declares "
               "Generic[P] and is parametrized before use")
 
 

@@ -434,6 +434,7 @@ import powderline.exceptions
 import powderline.fitstats
 import powderline.reports
 import powderline.symmetry
+import powderline.reflections
 import powderline.schema_core
 import powderline.compat
 import powderline.gateways.gsasii

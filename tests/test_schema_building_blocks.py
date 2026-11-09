@@ -208,3 +208,36 @@ def test_schema_declarations_keys_in_order_then_extras():
     d = schema_declarations(engine_schema_version="0.1.0", supported_engine_schemas=("==0.1.0",),
                             requires_core_schema=("==0.1.0",), supported_engine_versions="==6")
     assert tuple(d) == DECLARATION_KEYS + ("supported_engine_versions",) and d["supported_engine_versions"] == "==6"
+
+
+# --- a workflow accepted at fewer versions than its gateway, through model validation ----
+
+_DECL_WF = schema_declarations(
+    engine_schema_version="0.1.0", supported_engine_schemas=("==0.1.0", "==0.1.1"),
+    requires_core_schema=("==0.1.0",),
+    workflow_schemas={"demo.new": {"engine_schemas": ("==0.1.1",), "core_schemas": ("==0.1.0",)}})
+
+
+class _NewWorkflow(EngineRecipe):
+    gateway_name: ClassVar[str] = "demo"
+    schema_declarations: ClassVar[dict] = _DECL_WF
+    schema_name: Literal["demo.new"]
+    payload: _Payload
+
+
+class _OldWorkflow(EngineRecipe):
+    gateway_name: ClassVar[str] = "demo"
+    schema_declarations: ClassVar[dict] = _DECL_WF
+    schema_name: Literal["demo.one"]
+    payload: _Payload
+
+
+def test_a_workflow_is_refused_below_the_versions_it_declares():
+    with pytest.raises(ValidationError, match=r"'demo.new' is accepted with engine schema ==0\.1\.1"):
+        _NewWorkflow.model_validate(_recipe("demo.new"))
+    assert _NewWorkflow.model_validate(_recipe("demo.new", engine_schema_version="0.1.1"))
+
+
+def test_a_workflow_without_its_own_declaration_takes_the_gateways():
+    assert _OldWorkflow.model_validate(_recipe("demo.one"))
+    assert _OldWorkflow.model_validate(_recipe("demo.one", engine_schema_version="0.1.1"))

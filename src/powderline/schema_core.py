@@ -93,15 +93,16 @@ def parse_version(field: str, value: str) -> Version:
         raise ValueError(f"{field} {value!r} is not a valid version (PEP 440, e.g. '0.1.0')") from None
 
 
-_EXACT_VERSION = re.compile(r"^==\s*([^\s,;*<>=!~]+)$")
+_EXACT_VERSION = re.compile(r"^==(\d+\.\d+\.\d+)$")
 
 
 def exact_versions(what: str, declared: Sequence[str]) -> tuple[Version, ...]:
     """The versions of a declaration: a list (or tuple) of exact versions ``"==X.Y.Z"``.
 
     Raises ``ValueError`` naming ``what`` for anything else: a bare string (the
-    old single-specifier form), an empty list, a range, a wildcard or a
-    comma-joined specifier.
+    old single-specifier form), an empty list, a version that is not three
+    numbers (``"==0.1"``), spaces, a range, a wildcard, a comma-joined specifier,
+    or the same version listed twice.
     """
     if isinstance(declared, str) or not isinstance(declared, Sequence) or not declared:
         raise ValueError(f"{what} must be a non-empty list of exact versions such as ['==0.1.0'], "
@@ -112,6 +113,8 @@ def exact_versions(what: str, declared: Sequence[str]) -> tuple[Version, ...]:
         if m is None:
             raise ValueError(f"{what}: {item!r} is not an exact version written '==X.Y.Z'")
         out.append(parse_version(what, m.group(1)))
+    if len(set(out)) != len(out):
+        raise ValueError(f"{what} lists a version more than once: {list(declared)!r}")
     return tuple(out)
 
 
@@ -882,8 +885,9 @@ class Atom(CoreModel, Generic[P]):
 
 
 _OPEN_PARAMETER_TYPE = (
-    "{name} has no parameter type: subclass Phase[RefinableParameter] (no bounds) or "
-    "Phase[BoundedRefinableParameter] (bounds); a deliberately generic subclass declares "
+    "{name} has no parameter type: parametrize it with RefinableParameter (no bounds) or "
+    "BoundedRefinableParameter (bounds), as in Phase[RefinableParameter] or "
+    "CellPhase[BoundedRefinableParameter]; a deliberately generic subclass declares "
     "Generic[P] and is parametrized before use"
 )
 

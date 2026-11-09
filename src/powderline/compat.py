@@ -73,13 +73,19 @@ def declarations(capabilities: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     out = {k: capabilities[k] for k in DECLARATION_KEYS}
     if WORKFLOW_SCHEMAS_KEY in capabilities:
         out[WORKFLOW_SCHEMAS_KEY] = capabilities[WORKFLOW_SCHEMAS_KEY]
+        if "workflows" in capabilities:  # a misspelt name would silently lift the restriction
+            unknown = sorted(set(out[WORKFLOW_SCHEMAS_KEY]) - set(capabilities["workflows"]))
+            if unknown:
+                raise ValueError(f"gateway {capabilities.get('name')!r} declares workflow_schemas for "
+                                 f"{unknown}, which are not among its workflows "
+                                 f"({', '.join(capabilities['workflows'])})")
     return out
 
 
 def _check_requires(requires: RequiresCore, supported: VersionList) -> None:
     if isinstance(requires, Mapping):
         listed = set(exact_versions("supported_engine_schemas", supported))
-        for key, core in requires.items():
+        for key, core in requires.items():  # values are already lists of exact versions (schema_declarations)
             (version,) = exact_versions("requires_core_schema key", [key])
             if version not in listed:
                 raise ValueError(f"requires_core_schema has an entry for engine schema {key}, which is not "
@@ -95,16 +101,36 @@ def _check_requires(requires: RequiresCore, supported: VersionList) -> None:
 
 def _check_workflow_schemas(workflows: Mapping[str, Mapping[str, VersionList]], supported: VersionList,
                             requires: RequiresCore) -> None:
+    """Each workflow lists supported engine versions, and core versions core accepts that are
+    required with at least one of its engine versions; each of its engine versions is paired
+    with at least one of its core versions. A declaration no recipe can satisfy is refused."""
     listed = set(exact_versions("supported_engine_schemas", supported))
+    core_ok = set(exact_versions("SUPPORTED_CORE_SCHEMAS", SUPPORTED_CORE_SCHEMAS))
     for name, decl in workflows.items():
-        if set(decl) != {"engine_schemas", "core_schemas"}:
-            raise ValueError(f"workflow_schemas[{name!r}] must declare exactly engine_schemas and core_schemas, "
-                             f"got {sorted(decl)}")
-        for v in exact_versions(f"workflow_schemas[{name!r}].engine_schemas", decl["engine_schemas"]):
+        where = f"workflow_schemas[{name!r}]"
+        engines = exact_versions(f"{where}.engine_schemas", decl["engine_schemas"])
+        cores = exact_versions(f"{where}.core_schemas", decl["core_schemas"])
+        for v in engines:
             if v not in listed:
-                raise ValueError(f"workflow_schemas[{name!r}] lists engine schema {v}, which is not in "
+                raise ValueError(f"{where} lists engine schema {v}, which is not in "
                                  f"supported_engine_schemas ({format_versions(supported)})")
-        exact_versions(f"workflow_schemas[{name!r}].core_schemas", decl["core_schemas"])
+        for v in cores:
+            if v not in core_ok:
+                raise ValueError(f"{where} lists core schema {v}, which core does not accept "
+                                 f"({format_versions(SUPPORTED_CORE_SCHEMAS)})")
+        paired = set()
+        for e in decl["engine_schemas"]:
+            allowed = set(exact_versions("requires_core_schema",
+                                         required_core_schemas(requires, e.removeprefix("=="))))
+            if not allowed & set(cores):
+                raise ValueError(f"{where}: engine schema {e} is required with core schema "
+                                 f"{format_versions(sorted('==' + str(v) for v in allowed))}, none of which the "
+                                 "workflow lists")
+            paired |= allowed
+        unpaired = [str(v) for v in cores if v not in paired]
+        if unpaired:
+            raise ValueError(f"{where} lists core schema {', '.join(unpaired)}, which none of its engine "
+                             "schemas requires")
 
 
 def schema_declarations(*, engine_schema_version: str, supported_engine_schemas: VersionList,
@@ -120,9 +146,13 @@ def schema_declarations(*, engine_schema_version: str, supported_engine_schemas:
     supported engine schema version, and a workflow lists only supported
     engine schema versions.
     """
-    exact_versions("supported_engine_schemas", supported_engine_schemas)  # refuses a bare string before tuple()
+    # Every list is checked before tuple(), which would split a bare string into characters.
+    exact_versions("supported_engine_schemas", supported_engine_schemas)
     supported = tuple(supported_engine_schemas)
-    if not isinstance(requires_core_schema, Mapping):
+    if isinstance(requires_core_schema, Mapping):
+        for key, core in requires_core_schema.items():
+            exact_versions(f"requires_core_schema[{key!r}]", core)
+    else:
         exact_versions("requires_core_schema", requires_core_schema)
     if parse_version("engine_schema_version", engine_schema_version) not in exact_versions(
             "supported_engine_schemas", supported):
@@ -135,6 +165,14 @@ def schema_declarations(*, engine_schema_version: str, supported_engine_schemas:
                            "supported_engine_schemas": supported,
                            "requires_core_schema": requires}
     if workflow_schemas is not None:
+        if not isinstance(workflow_schemas, Mapping):
+            raise ValueError(f"workflow_schemas must be a mapping {{schema_name: {{...}}}}, got {workflow_schemas!r}")
+        for name, decl in workflow_schemas.items():
+            if not isinstance(decl, Mapping) or set(decl) != {"engine_schemas", "core_schemas"}:
+                raise ValueError(f"workflow_schemas[{name!r}] must be a mapping declaring exactly engine_schemas "
+                                 f"and core_schemas, got {decl!r}")
+            for k, v in decl.items():
+                exact_versions(f"workflow_schemas[{name!r}].{k}", v)
         workflows = {name: {k: tuple(v) for k, v in decl.items()} for name, decl in workflow_schemas.items()}
         _check_workflow_schemas(workflows, supported, requires)
         out[WORKFLOW_SCHEMAS_KEY] = workflows
@@ -210,6 +248,15 @@ def check_engine_schema_version(core_schema_version: str, engine_schema_version:
             )
 
 
+def _copy(value: Any) -> Any:
+    """A copy of a declaration value (mappings copied, lists as tuples): callers cannot change a gateway's."""
+    if isinstance(value, Mapping):
+        return {k: _copy(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return tuple(value)
+    return value
+
+
 def support_matrix() -> List[Dict[str, Any]]:
     """One row per registered gateway: its declarations plus core's.
 
@@ -233,7 +280,7 @@ def support_matrix() -> List[Dict[str, Any]]:
             "workflows": tuple(caps.get("workflows", ())),
             "engine_version_spec": caps.get("engine_version_spec"),
             "declared": decl is not None,
-            **{k: (decl or {}).get(k) for k in DECLARATION_KEYS},
-            WORKFLOW_SCHEMAS_KEY: dict((decl or {}).get(WORKFLOW_SCHEMAS_KEY) or {}),
+            **{k: _copy((decl or {}).get(k)) for k in DECLARATION_KEYS},
+            WORKFLOW_SCHEMAS_KEY: _copy((decl or {}).get(WORKFLOW_SCHEMAS_KEY) or {}),
         })
     return rows

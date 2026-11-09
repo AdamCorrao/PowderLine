@@ -9,6 +9,16 @@ own history, on the [versions page](docs/reference/versions.md).
 
 ## [Unreleased]
 
+### Added
+
+- `CellPhase`, a phase given by its space group and cell alone, for engine
+  schemas that model a phase without atoms
+  ([adding an engine](docs/development/adding-an-engine.md)). `Phase` is
+  `CellPhase` plus atoms; recipes validate as before.
+- `powderline.reflections`: the reflections of a cell and space group in a d
+  range, one per orbit, with powder multiplicity and d, and the groups of
+  reflections whose d is equal for every cell the space group allows.
+
 ### Changed
 
 - Schema-version declarations are lists of exact versions, so a release can

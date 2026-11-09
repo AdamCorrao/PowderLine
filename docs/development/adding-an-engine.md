@@ -41,7 +41,7 @@ registers a gateway in code without an entry point.
    - Subclass core's phase block in the engine's parameter shape:
      `class MyPhase(Phase[BoundedRefinableParameter])`, or
      `Phase[RefinableParameter]` if the engine has no usable bounds. A
-     phase modelled by its cell alone (no atoms) subclasses `CellPhase` the
+     phase modeled by its cell alone (no atoms) subclasses `CellPhase` the
      same way: it gets core's space-group and cell rules and can't declare
      `atoms`. Add the engine's phase fields with their own validator names
      and `'after'` validators only.
@@ -66,9 +66,11 @@ registers a gateway in code without an entry point.
      )
      ```
 
-     Each declaration is a tuple of exact versions; `schema_declarations`
-     refuses anything else. `EngineRecipe` runs the check. A version is
-     added to the tuple once it has been checked, never written as a range,
+     Each declaration is a list (or tuple) of exact versions written
+     `==X.Y.Z`, each listed once; `schema_declarations` refuses anything
+     else, and a workflow's own versions must be ones its gateway and core
+     accept together. `EngineRecipe` runs the check. A version is added to
+     the list once it has been checked, never written as a range,
      and a workflow added in a later version is declared in
      `workflow_schemas` ([Policies](policies.md#versioning)).
    - Export `SCHEMA_NAMES` and

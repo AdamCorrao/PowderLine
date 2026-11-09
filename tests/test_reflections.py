@@ -215,3 +215,33 @@ def test_d_range_on_data_uses_the_weighted_points_in_the_window():
     data = XRDData(tth=[5.0, 10.0, 15.0, 20.0, 25.0], Itth=[1.0] * 5, Itth_weights=[0.0, 1.0, 1.0, 1.0, 1.0])
     assert d_range_on_data(1.0, FitRange.model_validate([6.0, 22.0]), data) == d_range(1.0, 10.0, 20.0)
     assert d_range_on_data(1.0, None, data) == d_range(1.0, 10.0, 25.0)
+
+
+# --- review fixes: the cell must fit, both limits carry the tolerance, one d per orbit ----
+
+
+def test_a_cell_that_does_not_fit_the_space_group_is_refused():
+    with pytest.raises(SymmetryError, match="inconsistent with 'P m -3 m'"):
+        reflections("P m -3 m", (4.0, 4.4, 4.8, 90.0, 90.0, 90.0), 1.5)
+
+
+def test_a_reflection_exactly_at_d_min_is_kept_whichever_way_rounding_falls():
+    # a / 7 is (7,0,0)'s d; without the tolerance this case drops it (floating point)
+    a = 3.18931
+    core = reflections("P 2 3", (a, a, a, 90.0, 90.0, 90.0), a / 7)
+    assert any(r.hkl in {(0, 0, 7), (0, 7, 0), (7, 0, 0)} or abs(r.d - a / 7) < 1e-9 * a for r in core)
+    assert min(r.d for r in core) == pytest.approx(a / 7, rel=1e-12)
+
+
+def test_a_reflection_exactly_at_d_max_is_kept():
+    a = 4.0
+    refls = reflections("P m -3 m", (a, a, a, 90.0, 90.0, 90.0), 1.0, d_max=a)
+    assert refls[0].d == pytest.approx(a) and refls[0].multiplicity == 6
+    assert all(r.d <= a * (1 + 1e-10) for r in refls)
+
+
+def test_each_reflection_has_its_representatives_d():
+    cell = (5.092, 8.794, 5.061, 90.0, 109.96, 90.0)
+    uc = gemmi.UnitCell(*cell)
+    for r in reflections("C 1 2/m 1", cell, 1.2):
+        assert r.d == uc.calculate_d(list(r.hkl))
