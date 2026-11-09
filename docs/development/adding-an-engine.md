@@ -40,9 +40,11 @@ registers a gateway in code without an entry point.
 1. **Write the schema module** (`schema.py`, engine-free).
    - Subclass core's phase block in the engine's parameter shape:
      `class MyPhase(Phase[BoundedRefinableParameter])`, or
-     `Phase[RefinableParameter]` if the engine has no usable bounds. Add the
-     engine's phase fields with their own validator names and `'after'`
-     validators only.
+     `Phase[RefinableParameter]` if the engine has no usable bounds. A
+     phase modelled by its cell alone (no atoms) subclasses `CellPhase` the
+     same way: it gets core's space-group and cell rules and can't declare
+     `atoms`. Add the engine's phase fields with their own validator names
+     and `'after'` validators only.
    - Model the instrument, background and controls in the **engine's own
      terms and units**. Every quantity carries
      `json_schema_extra={"unit": ...}`, which the field tables read. Keep
@@ -144,7 +146,8 @@ suite marker; tests that need the engine get the engine's marker, so
 - **Schema tests** (`tests/test_<engine>_schema.py`): every rule and every
   refusal, with the error path.
 - **Phase canary:** add the engine's phase model to `ENGINE_PHASES` in
-  `tests/test_phase_canary.py`. It runs core's must-fail recipes through it.
+  `tests/test_phase_canary.py`, or a cell-only phase model to
+  `ENGINE_CELL_PHASES`. It runs core's must-fail recipes through it.
 - **Import block:** prove that the schema layer and `import powderline` load
   no engine module.
 - **Space groups:** compare every setting the engine accepts with gemmi

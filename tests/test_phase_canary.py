@@ -1,6 +1,7 @@
 """Canary: core's must-fail recipes fail through every engine phase model (A122; re/03b PR review S2).
 
-``Phase.__pydantic_init_subclass__`` rejects, when a class is defined, an engine subclass that could
+``CellPhase.__pydantic_init_subclass__`` (inherited by ``Phase``) rejects, when a class is defined, an engine
+subclass that could
 replace, skip or rewrite core's validation. This is the behavioural check behind that structural guard:
 each engine phase model must reject every core violation at the same location as core does, and must
 hold the same values as core for a valid recipe (so no engine validator rewrites it, A115).
@@ -17,7 +18,7 @@ import pytest
 
 from pydantic import ValidationError
 
-from powderline.schema_core import BoundedRefinableParameter, Phase, RefinableParameter
+from powderline.schema_core import BoundedRefinableParameter, CellPhase, Phase, RefinableParameter
 
 pytestmark = pytest.mark.core
 
@@ -103,7 +104,7 @@ _BOUNDED_CASES = ["fixed parameter has bounds (A106)", "tied bounds differ (F4)"
 @pytest.mark.parametrize("label, model, param, fields", _MODELS, ids=[m[0] for m in _MODELS])
 def test_core_rules_hold_in_every_phase_model(label, model, param, fields):
     bounded = param is BoundedRefinableParameter
-    Phase.__dict__["__pydantic_init_subclass__"].__func__(model)  # the structural guard, whatever overrides it
+    CellPhase.__dict__["__pydantic_init_subclass__"].__func__(model)  # the structural guard, whatever overrides it
     for case in _CASES + (_BOUNDED_CASES if bounded else []):
         d = {**_phase(bounded), **fields}
         loc = _break(case, d, bounded)
@@ -136,4 +137,59 @@ def test_every_engine_phase_model_is_covered():
              if cls.__module__.startswith("powderline.")
              and not cls.__pydantic_generic_metadata__["parameters"]
              and cls.__pydantic_generic_metadata__["origin"] is not Phase}
+    assert found <= covered, sorted(f"{c.__module__}.{c.__qualname__}" for c in found - covered)
+
+
+# --- structure-free phases (CellPhase) ------------------------------------------------------------------------
+
+#: ``(module, class name, parameter type, engine fields of a valid phase)`` of every engine cell-only phase model.
+ENGINE_CELL_PHASES: list[tuple[str, str, type, dict]] = []
+
+
+def _cell_models():
+    models = [(f"CellPhase[{p.__name__}]", CellPhase[p], p, {}) for p in (RefinableParameter, BoundedRefinableParameter)]
+    for module, name, param, fields in ENGINE_CELL_PHASES:
+        models.append((f"{module}.{name}", getattr(importlib.import_module(module), name), param, fields))
+    return models
+
+
+_CELL_MODELS = _cell_models()
+_CELL_CASES = ["space group not canonical (A105)", "fixed parameter refined (F2)", "tied flags differ (F1)"]
+
+
+@pytest.mark.parametrize("label, model, param, fields", _CELL_MODELS, ids=[m[0] for m in _CELL_MODELS])
+def test_core_cell_rules_hold_in_every_cell_phase_model(label, model, param, fields):
+    bounded = param is BoundedRefinableParameter
+    CellPhase.__dict__["__pydantic_init_subclass__"].__func__(model)
+    for case in _CELL_CASES + (_BOUNDED_CASES if bounded else []):
+        d = {**_phase(bounded), **fields}
+        del d["atoms"]
+        loc = _break(case, d, bounded)
+        with pytest.raises(ValidationError) as exc_info:
+            model.model_validate(d)
+        assert loc in [e["loc"] for e in exc_info.value.errors()], f"{label}: {case}"
+
+
+@pytest.mark.parametrize("label, model, param, fields", _CELL_MODELS, ids=[m[0] for m in _CELL_MODELS])
+def test_every_cell_phase_model_refuses_atoms_and_holds_cores_cell(label, model, param, fields):
+    """A cell-only phase has no atoms, and holds the same cell as a Phase with the same space group and cell."""
+    bounded = param is BoundedRefinableParameter
+    d = _phase(bounded, "P 63/m m c", (3.2, 3.2, 5.2, 90.0, 90.0, 120.0),
+               {"A": (0.333333, 0.666667, 0.25), "B": (0.833333, 0.666667, 0.25)})
+    with pytest.raises(ValidationError) as exc_info:
+        model.model_validate({**d, **fields})
+    assert ("atoms",) in [e["loc"] for e in exc_info.value.errors()]
+    core = Phase[param].model_validate(d).model_dump()
+    cell = {k: v for k, v in d.items() if k != "atoms"}
+    engine = model.model_validate({**cell, **fields}).model_dump()
+    assert {k: engine[k] for k in ("space_group", "unit_cell")} == {k: core[k] for k in ("space_group", "unit_cell")}
+
+
+def test_every_engine_cell_phase_model_is_covered():
+    """Every concrete cell-only phase model in PowderLine's own modules is in ENGINE_CELL_PHASES."""
+    covered = {model for _label, model, _param, _fields in _CELL_MODELS}
+    found = {cls for cls in _subclasses(CellPhase)
+             if cls.__module__.startswith("powderline.") and not issubclass(cls, Phase)
+             and not cls.__pydantic_generic_metadata__["parameters"]
+             and cls.__pydantic_generic_metadata__["origin"] is not CellPhase}
     assert found <= covered, sorted(f"{c.__module__}.{c.__qualname__}" for c in found - covered)

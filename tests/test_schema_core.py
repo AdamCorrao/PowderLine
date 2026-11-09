@@ -1552,6 +1552,42 @@ def test_phase_reserved_fields_guarded_below_an_engine_subclass():
             atoms: dict
 
 
+def test_cell_phase_subclass_cannot_add_atoms_or_reuse_core_names():
+    """A structure-free engine phase gets core's cell rules and cannot add atoms of its own."""
+    from powderline.schema_core import CellPhase
+
+    class EngineCellPhase(CellPhase[RP]):
+        scale: RP
+
+    assert set(EngineCellPhase.model_fields) == {"space_group", "unit_cell", "scale"}
+    with pytest.raises(TypeError, match=r"^WithAtoms redeclares the core phase field\(s\) atoms;"):
+        class WithAtoms(CellPhase[RP]):
+            atoms: dict
+    with pytest.raises(TypeError, match=r"^Replaces reuses the core phase name\(s\) _sites_check;"):
+        class Replaces(CellPhase[RP]):
+            @model_validator(mode="after")
+            def _sites_check(self):
+                return self
+    with pytest.raises(TypeError, match="has no parameter type"):
+        class Open(CellPhase):
+            pass
+
+
+def test_cell_phase_validates_the_cell_as_phase_does():
+    from powderline.schema_core import CellPhase
+
+    cell = {"a": [4.0, True], "b": [4.0, True], "c": [4.0, True], "alpha": [90.0, False], "beta": [90.0, False],
+            "gamma": [90.0, False]}
+    model = CellPhase[RP].model_validate({"space_group": "P m -3 m", "unit_cell": cell})
+    assert model.unit_cell.b.value == 4.0 and model.warnings() == []
+    with pytest.raises(ValidationError) as exc_info:
+        CellPhase[RP].model_validate({"space_group": "P m -3 m", "unit_cell": {**cell, "b": [4.1, True]}})
+    assert [e["loc"] for e in exc_info.value.errors()] == [("unit_cell",)]
+    with pytest.raises(ValidationError) as exc_info:
+        CellPhase[RP].model_validate({"space_group": "P m -3 m", "unit_cell": cell, "atoms": {}})
+    assert [e["loc"] for e in exc_info.value.errors()] == [("atoms",)]
+
+
 def test_phase_reserved_members_are_core_validators_private_attributes_and_methods():
     """Pinned, so a new core validator or method is seen to be reserved too (review A1)."""
     from powderline.schema_core import _reserved_phase_members

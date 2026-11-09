@@ -920,77 +920,25 @@ class MarchDollase(CoreModel, Generic[P]):
         return v
 
 
-class Phase(CoreModel, Generic[P]):
-    """A phase block's core part: space group, cell and atoms (A93).
+class CellPhase(CoreModel, Generic[P]):
+    """A structure-free phase block's core part: space group and cell.
 
-    Engine schemas subclass ``Phase[TheirParameterType]`` and add their own
-    phase fields flat (gsasii: ``scale``, ``peak_broadening``); the phase name
-    is the key of the payload's ``phases`` dict (A100). Core's field names are
-    reserved (:data:`RESERVED_PHASE_FIELDS`): redeclaring one raises
-    ``TypeError`` when the subclass is defined.
+    The base of :class:`Phase` (which adds ``atoms``) and the phase of the
+    workflows that model a phase by its cell alone. Engine schemas subclass
+    ``CellPhase[TheirParameterType]`` or ``Phase[TheirParameterType]`` and add
+    their own phase fields flat. Core's field names are reserved
+    (:data:`RESERVED_PHASE_FIELDS`), ``atoms`` included: a ``CellPhase``
+    subclass cannot add atoms of its own.
 
-    ``space_group`` is gemmi's canonical name (A105). Validation derives each
-    atom's site (multiplicity, DOF) from it (:func:`powderline.symmetry.analyze_site`)
-    and rejects ambiguous positions and stated multiplicities that don't match.
-
-    **One rule for symmetry-determined values** (A115, A120, A121, A123): the
-    first member of each tie group is an independent parameter, kept exactly as
-    stated. Every other value is *derived* from the space group and those
-    parameters in exact rational arithmetic, and the validated model holds the
-    derived value (the float nearest it), so every tie holds exactly and every
-    engine receives one structure. The recipe states every derived value; how
-    closely is checked per kind:
-
-    - a **constant** of the space group (a fixed coordinate, a fixed Uij = 0)
-      with an exact decimal form must be written exactly (to floating-point
-      precision, :data:`~powderline.symmetry.ADJUSTMENT_REPORT_TOL`): ``0.5``,
-      not ``0.4999999``; ``0``, not ``1e-9``. One with none (a third) is
-      written to at least 6 decimals (within 5e-6, A73) and read;
-    - a value **derived from another stated value** (a coupled coordinate
-      ``y = 2x``, ``y = x + 1/3``; a coupled Uij ``U12 = U22/2``; a tied
-      member's bounds) is read within the stated precision of its family:
-      coordinates 5e-6 (A73), Uij 1e-6 A^2 (A78);
-    - the **cell** (A77, A123): tied lengths and angles equal the first
-      member's, and fixed angles are 90 or 120, within ``CELL_TOL``
-      (1e-9, relative on lengths).
-
-    Anything else is an error that gives the values to write. Reading carries
-    no warning: within these tolerances the recipe has only that meaning (A73's
-    band rule excludes "just off" positions), and a dump of the model validates
-    as itself.
-
-    Refine flags and bounds must agree with the symmetry ties
-    (:func:`~powderline.symmetry.cell_tie_groups`,
-    :func:`~powderline.symmetry.coupling_groups`; A94, A95, A98, A106):
-    the members of one tie group carry the same flag (F1); a symmetry-fixed
-    parameter has flag false (F2) and no bounds (A106); different groups are
-    independent (F3); with bounds, each member's bounds follow the tie's
-    relation from the first member's (F4: ``member = k*rep + c`` maps
-    ``[min, max]`` to ``[k*min + c, k*max + c]``, swapped for k < 0). Atoms on
-    the same site are independent (A104).
-
-    Every problem is reported at its own location (A70): ``unit_cell``,
-    ``atoms.<label>`` (the position), ``atoms.<label>.Multiplicity``,
-    ``atoms.<label>.Uaniso``; a flag or bound rule at the parameter
-    (``unit_cell.b``, ``atoms.<label>.y``, ``atoms.<label>.Uaniso.U12``), for F1
-    at every member whose flag differs from the group's first member (review
-    N1); all of them together, in one ``ValidationError``.
-    These checks run only once every field is valid: pydantic does not run
-    model-level validators after a field error, so e.g. an unknown element is
-    reported first, and the symmetry checks follow once it is fixed.
-
-    :meth:`warnings` holds informative findings that change nothing: a
-    ``Uaniso`` that is not positive definite (A118).
+    The space group and cell are validated exactly as in :class:`Phase`: the
+    cell rules, the tie groups and the refine-flag and bound rules are the
+    ones described there.
     """
 
     space_group: str = Field(description="gemmi's canonical extended Hermann-Mauguin name, e.g. "
                                          "'P m -3 m', 'C 1 2/m 1', 'R -3 m:H', 'F d -3 m:2'")
     unit_cell: UnitCell[P]
-    atoms: dict[CoreName, Atom[P]] = Field(
-        min_length=1, json_schema_extra=name_keyed,
-        description="Atoms keyed by unique label: a letter, then ASCII letters, digits or '_'")
 
-    _sites: dict = PrivateAttr(default_factory=dict)
     _warnings: list = PrivateAttr(default_factory=list)
 
     @classmethod
@@ -1018,6 +966,8 @@ class Phase(CoreModel, Generic[P]):
         model (``tests/test_phase_canary.py``).
         """
         super().__pydantic_init_subclass__(**kwargs)
+        if "Phase" not in globals():  # core's own Phase, defined just below
+            return
         generic = cls.__pydantic_generic_metadata__
         if generic["origin"] is not None:
             wrong = [a for a in generic["args"] if not isinstance(a, TypeVar)
@@ -1029,7 +979,7 @@ class Phase(CoreModel, Generic[P]):
         for klass in cls.__mro__:
             if klass in core_ancestry:
                 continue
-            if issubclass(klass, Phase) and klass.__pydantic_generic_metadata__["origin"] is not None:
+            if issubclass(klass, CellPhase) and klass.__pydantic_generic_metadata__["origin"] is not None:
                 continue  # a parametrization (e.g. Phase[RefinableParameter]); its origin is checked itself
             annotations = inspect.get_annotations(klass)
             redeclared = [n for n in RESERVED_PHASE_FIELDS if n in annotations]
@@ -1097,7 +1047,7 @@ class Phase(CoreModel, Generic[P]):
         return v
 
     @model_validator(mode="after")
-    def _sites_check(self) -> "Phase":
+    def _sites_check(self) -> "CellPhase":
         problems: list[InitErrorDetails] = []
 
         def problem(loc: tuple, message: str, value: Any) -> None:
@@ -1112,8 +1062,9 @@ class Phase(CoreModel, Generic[P]):
             return bounds
 
         sg = self.space_group
+        atoms = self.atoms if isinstance(self, Phase) else {}  # a CellPhase has none
         seen: dict[str, str] = {}
-        for label in self.atoms:  # A112 (amended): an atom label is unique ignoring case
+        for label in atoms:  # A112 (amended): an atom label is unique ignoring case
             other = seen.setdefault(label.lower(), label)
             if other != label:
                 problem(("atoms", label), f"atom labels {other!r} and {label!r} differ only in case; rename one",
@@ -1147,7 +1098,7 @@ class Phase(CoreModel, Generic[P]):
                 self.unit_cell = cell.model_copy(update=updates)  # the caller's cell stays as given
         model_cell = tuple(getattr(self.unit_cell, k).value for k in _CELL_FIELDS)
 
-        for label, atom in self.atoms.items():
+        for label, atom in atoms.items():
             try:
                 site = analyze_site(sg, (atom.x.value, atom.y.value, atom.z.value))
             except SymmetryError as exc:
@@ -1203,11 +1154,6 @@ class Phase(CoreModel, Generic[P]):
             raise ValidationError.from_exception_data(type(self).__name__, problems)
         return self
 
-    def site(self, label: str):
-        """The :class:`~powderline.symmetry.SiteAnalysis` of atom ``label`` (its symmetry, not its values:
-        the model's atom holds the coordinates the engines receive)."""
-        return self._sites[label]
-
     def warnings(self) -> list:
         """Structured warnings from validating this phase (paths relative to it).
 
@@ -1219,15 +1165,92 @@ class Phase(CoreModel, Generic[P]):
         return list(self._warnings)
 
 
+class Phase(CellPhase[P], Generic[P]):
+    """A phase block's core part: space group, cell and atoms (A93).
+
+    Engine schemas subclass ``Phase[TheirParameterType]`` and add their own
+    phase fields flat (gsasii: ``scale``, ``peak_broadening``); the phase name
+    is the key of the payload's ``phases`` dict (A100). Core's field names are
+    reserved (:data:`RESERVED_PHASE_FIELDS`): redeclaring one raises
+    ``TypeError`` when the subclass is defined.
+
+    ``space_group`` is gemmi's canonical name (A105). Validation derives each
+    atom's site (multiplicity, DOF) from it (:func:`powderline.symmetry.analyze_site`)
+    and rejects ambiguous positions and stated multiplicities that don't match.
+
+    **One rule for symmetry-determined values** (A115, A120, A121, A123): the
+    first member of each tie group is an independent parameter, kept exactly as
+    stated. Every other value is *derived* from the space group and those
+    parameters in exact rational arithmetic, and the validated model holds the
+    derived value (the float nearest it), so every tie holds exactly and every
+    engine receives one structure. The recipe states every derived value; how
+    closely is checked per kind:
+
+    - a **constant** of the space group (a fixed coordinate, a fixed Uij = 0)
+      with an exact decimal form must be written exactly (to floating-point
+      precision, :data:`~powderline.symmetry.ADJUSTMENT_REPORT_TOL`): ``0.5``,
+      not ``0.4999999``; ``0``, not ``1e-9``. One with none (a third) is
+      written to at least 6 decimals (within 5e-6, A73) and read;
+    - a value **derived from another stated value** (a coupled coordinate
+      ``y = 2x``, ``y = x + 1/3``; a coupled Uij ``U12 = U22/2``; a tied
+      member's bounds) is read within the stated precision of its family:
+      coordinates 5e-6 (A73), Uij 1e-6 A^2 (A78);
+    - the **cell** (A77, A123): tied lengths and angles equal the first
+      member's, and fixed angles are 90 or 120, within ``CELL_TOL``
+      (1e-9, relative on lengths).
+
+    Anything else is an error that gives the values to write. Reading carries
+    no warning: within these tolerances the recipe has only that meaning (A73's
+    band rule excludes "just off" positions), and a dump of the model validates
+    as itself.
+
+    Refine flags and bounds must agree with the symmetry ties
+    (:func:`~powderline.symmetry.cell_tie_groups`,
+    :func:`~powderline.symmetry.coupling_groups`; A94, A95, A98, A106):
+    the members of one tie group carry the same flag (F1); a symmetry-fixed
+    parameter has flag false (F2) and no bounds (A106); different groups are
+    independent (F3); with bounds, each member's bounds follow the tie's
+    relation from the first member's (F4: ``member = k*rep + c`` maps
+    ``[min, max]`` to ``[k*min + c, k*max + c]``, swapped for k < 0). Atoms on
+    the same site are independent (A104).
+
+    Every problem is reported at its own location (A70): ``unit_cell``,
+    ``atoms.<label>`` (the position), ``atoms.<label>.Multiplicity``,
+    ``atoms.<label>.Uaniso``; a flag or bound rule at the parameter
+    (``unit_cell.b``, ``atoms.<label>.y``, ``atoms.<label>.Uaniso.U12``), for F1
+    at every member whose flag differs from the group's first member (review
+    N1); all of them together, in one ``ValidationError``.
+    These checks run only once every field is valid: pydantic does not run
+    model-level validators after a field error, so e.g. an unknown element is
+    reported first, and the symmetry checks follow once it is fixed.
+
+    :meth:`warnings` holds informative findings that change nothing: a
+    ``Uaniso`` that is not positive definite (A118).
+    """
+
+    atoms: dict[CoreName, Atom[P]] = Field(
+        min_length=1, json_schema_extra=name_keyed,
+        description="Atoms keyed by unique label: a letter, then ASCII letters, digits or '_'")
+
+    _sites: dict = PrivateAttr(default_factory=dict)
+
+    def site(self, label: str):
+        """The :class:`~powderline.symmetry.SiteAnalysis` of atom ``label`` (its symmetry, not its values:
+        the model's atom holds the coordinates the engines receive)."""
+        return self._sites[label]
+
+
 def _reserved_phase_members() -> frozenset[str]:
-    """Names core's :class:`Phase` defines besides its fields: validators, private attributes, methods."""
+    """Names core's :class:`CellPhase` and :class:`Phase` define besides their fields: validators, private
+    attributes, methods."""
     decorators = Phase.__pydantic_decorators__
     validators = {n for kind in ("validators", "field_validators", "root_validators", "field_serializers",
                                  "model_serializers", "model_validators", "computed_fields")
                   for n in getattr(decorators, kind)}
-    # Methods written in Phase itself (not the ones pydantic or abc generate, e.g. model_post_init).
-    methods = {n for n, v in Phase.__dict__.items()
-               if inspect.isfunction(v) and not n.startswith("__") and v.__qualname__.startswith("Phase.")}
+    # Methods written in core's two classes (not the ones pydantic or abc generate, e.g. model_post_init).
+    methods = {n for klass in (CellPhase, Phase) for n, v in klass.__dict__.items()
+               if inspect.isfunction(v) and not n.startswith("__")
+               and v.__qualname__.split(".")[0] in ("CellPhase", "Phase")}
     return frozenset(validators | methods | set(Phase.__private_attributes__))
 
 
@@ -1252,7 +1275,8 @@ def _defined_outside_pydantic(obj: Any) -> bool:
 
 
 def _core_decorators() -> list[tuple[str, str, Any]]:
-    """``(kind, name, function)`` of every validator and serializer core's :class:`Phase` defines."""
+    """``(kind, name, function)`` of every validator and serializer core's :class:`Phase` defines (all of them
+    in :class:`CellPhase`: a ``CellPhase`` subclass carries the same set)."""
     decorators = Phase.__pydantic_decorators__
     return [(kind, name, _underlying(info))
             for kind in ("validators", "field_validators", "root_validators", "field_serializers",
