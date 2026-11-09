@@ -55,6 +55,7 @@ holds every engine plus the docs and test tooling. See
 | `registry.py` | Gateway discovery from entry points, the `Gateway` dataclass, `register_gateway`, `check_engine_version` |
 | `schema_core.py` | Core schema: the recipe frame, parameter shapes, data, fit range, Chebyshev background, the phase block, and the building blocks engine schemas are made from |
 | `symmetry.py` | gemmi-backed symmetry: canonical space-group names, cell ties, special positions, coupling groups |
+| `reflections.py` | Powder reflections of a cell: orbits, multiplicities, d over a d range, exact overlaps |
 | `compat.py` | Declared schema compatibility, `schema_declarations()`, `support_matrix()` |
 | `fitstats.py` | The uniform Rwp, Rexp, GoF and reduced χ² |
 | `reports.py` | The standardized report writers and the list of fixed file names |

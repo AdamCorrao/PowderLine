@@ -38,8 +38,9 @@ Core (engine-free; `import powderline` imports no engine):
 - `kicker.py` — the CLI (`powderline`); refuses templates; an engine flag for another engine's recipe exits 1.
 - `doctor.py` — `powderline --doctor` (KI-13: stale install).
 - `registry.py` — entry-point group `powderline.gateways`, `Gateway` dataclass, `register_gateway`, `check_engine_version`, `validate_only_summary`. No in-code fallback.
-- `schema_core.py` — core schema 0.1.0: `CoreRecipe`, `RefinableParameter` / `BoundedRefinableParameter`, `XRDData`, `FitRange`, `ChebyshevBackground`, `Phase[P]`, `EngineRecipe`, `recipe_validator`, the building blocks.
+- `schema_core.py` — core schema 0.1.0: `CoreRecipe`, `RefinableParameter` / `BoundedRefinableParameter`, `XRDData`, `FitRange`, `ChebyshevBackground`, `CellPhase[P]` / `Phase[P]`, `EngineRecipe`, `recipe_validator`, the building blocks.
 - `symmetry.py` — gemmi: canonical space groups, cell ties, special positions.
+- `reflections.py` — gemmi: reflection orbits, multiplicities and d over a d range; exact overlaps from the metric's symmetry.
 - `compat.py` — declared schema compatibility, `schema_declarations`, `support_matrix`.
 - `fitstats.py` — uniform Rwp / Rexp / GoF / χ²_red.
 - `reports.py` — report writers, `FIXED_OUTPUT_NAMES` / `FIXED_OUTPUT_PATTERNS`, `clear_fixed_outputs`.
