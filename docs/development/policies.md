@@ -20,11 +20,23 @@ promises.
 - **Compatibility is declared, never inferred.** Core declares the core
   schemas it accepts (`SUPPORTED_CORE_SCHEMAS`). Each gateway declares
   `engine_schema_version`, `supported_engine_schemas` and
-  `requires_core_schema` as PEP 440 specifiers. Validation enforces them, and
+  `requires_core_schema`. Validation enforces them, and
   `powderline.support_matrix()` lists them.
-- **Declarations are exact.** Every declaration is written with `==`. When a
-  new version has been checked, it is added explicitly. A range is never
-  written in advance.
+- **Declarations are lists of exact versions.** Every entry is one version
+  written with `==`, for example `("==0.1.0", "==0.1.1")`. A range, a
+  wildcard or a specifier string is refused when the declaration is made. A
+  specifier string can't express a set of versions: in `"==0.1.0,==0.1.1"`
+  the comma means *and*, so it would accept nothing.
+- **Adding a version.** When a new schema version has been checked, add it
+  to the list. Older versions stay listed for as long as recipes written
+  against them keep their meaning. `requires_core_schema` is one list for
+  every engine schema version, or a mapping from each listed engine schema
+  version to its own list of core versions.
+- **A workflow added in a later schema version.** Declare it in
+  `workflow_schemas`, with the exact engine and core versions it is
+  accepted at. A recipe for that workflow at an earlier version is refused,
+  and the error names the versions to write. The other workflows keep the
+  gateway's declarations.
 - **gemmi is pinned exactly** (`==0.7.5`). Core's space-group names are
   gemmi's canonical names (`tests/data/canonical_space_groups.txt`), and the
   symmetry rules are characterized against that version. Moving gemmi means

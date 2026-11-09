@@ -15,6 +15,7 @@ from powderline.schema_core import (
     CORE_SCHEMA_VERSION,
     METADATA_MAX_BYTES,
     SUPPORTED_CORE_SCHEMAS,
+    format_versions,
     UNIT_DEG_2THETA,
     ChebyshevBackground,
     CoreRecipe,
@@ -343,7 +344,7 @@ def test_core_recipe_core_schema_version_1_1_0_rejected():
             payload={}
         )
     err_msg = str(exc_info.value)
-    assert SUPPORTED_CORE_SCHEMAS in err_msg
+    assert format_versions(SUPPORTED_CORE_SCHEMAS) in err_msg
     assert "PowderLine" in err_msg
 
 
@@ -356,7 +357,7 @@ def test_core_recipe_core_schema_version_2_0_0_rejected():
             payload={}
         )
     err_msg = str(exc_info.value)
-    assert SUPPORTED_CORE_SCHEMAS in err_msg
+    assert format_versions(SUPPORTED_CORE_SCHEMAS) in err_msg
     assert "PowderLine" in err_msg
 
 

@@ -32,7 +32,6 @@ from typing import Annotated, Any, Callable, ClassVar, Generic, Literal, Mapping
 
 import gemmi
 import numpy as np
-from packaging.specifiers import SpecifierSet
 from packaging.version import InvalidVersion, Version
 from pydantic import (
     AfterValidator,
@@ -71,9 +70,11 @@ from powderline.symmetry import (
 
 #: The core schema version new recipes are written against.
 CORE_SCHEMA_VERSION = "0.1.0"
-#: Core schema versions this PowderLine accepts (PEP 440 specifier). Widened
-#: explicitly when a new core version is compatible; never inferred (A40).
-SUPPORTED_CORE_SCHEMAS = "==0.1.0"
+#: Core schema versions this PowderLine accepts: a list of exact versions, each
+#: written ``"==X.Y.Z"``. A version is added explicitly once it has been checked;
+#: never a range, never inferred (A40). A plain PEP 440 specifier string is not
+#: accepted: in ``"==0.1.0,==0.1.1"`` the comma means AND, so it accepts nothing.
+SUPPORTED_CORE_SCHEMAS: tuple[str, ...] = ("==0.1.0",)
 
 #: Size cap on the serialized ``metadata`` block, in bytes of UTF-8 JSON (A64).
 #: A sanity limit against accidents (e.g. a pasted pattern); amend here and in
@@ -92,14 +93,42 @@ def parse_version(field: str, value: str) -> Version:
         raise ValueError(f"{field} {value!r} is not a valid version (PEP 440, e.g. '0.1.0')") from None
 
 
+_EXACT_VERSION = re.compile(r"^==\s*([^\s,;*<>=!~]+)$")
+
+
+def exact_versions(what: str, declared: Sequence[str]) -> tuple[Version, ...]:
+    """The versions of a declaration: a list (or tuple) of exact versions ``"==X.Y.Z"``.
+
+    Raises ``ValueError`` naming ``what`` for anything else: a bare string (the
+    old single-specifier form), an empty list, a range, a wildcard or a
+    comma-joined specifier.
+    """
+    if isinstance(declared, str) or not isinstance(declared, Sequence) or not declared:
+        raise ValueError(f"{what} must be a non-empty list of exact versions such as ['==0.1.0'], "
+                         f"got {declared!r}")
+    out = []
+    for item in declared:
+        m = _EXACT_VERSION.match(item) if isinstance(item, str) else None
+        if m is None:
+            raise ValueError(f"{what}: {item!r} is not an exact version written '==X.Y.Z'")
+        out.append(parse_version(what, m.group(1)))
+    return tuple(out)
+
+
+def format_versions(declared: Sequence[str]) -> str:
+    """A declaration as text: ``"==0.1.0"`` or ``"==0.1.0, ==0.1.1"``."""
+    return ", ".join(declared)
+
+
 def check_core_schema_version(version: str) -> None:
     """Raise ``ValueError`` unless ``version`` is in :data:`SUPPORTED_CORE_SCHEMAS`."""
-    if parse_version("core_schema_version", version) not in SpecifierSet(SUPPORTED_CORE_SCHEMAS):
+    if parse_version("core_schema_version", version) not in exact_versions(
+            "SUPPORTED_CORE_SCHEMAS", SUPPORTED_CORE_SCHEMAS):
         from powderline import __version__
 
         raise ValueError(
             f"core_schema_version {version!r} is not supported by PowderLine {__version__} "
-            f"(accepted: {SUPPORTED_CORE_SCHEMAS}; current: {CORE_SCHEMA_VERSION})"
+            f"(accepted: {format_versions(SUPPORTED_CORE_SCHEMAS)}; current: {CORE_SCHEMA_VERSION})"
         )
 
 
@@ -1630,7 +1659,8 @@ class EngineRecipe(CoreRecipe):
         if not hasattr(cls, "gateway_name") or not hasattr(cls, "schema_declarations"):
             raise TypeError(f"{cls.__name__} must set gateway_name and schema_declarations")
         check_engine_schema_version(self.core_schema_version, self.engine_schema_version,
-                                    gateway=cls.gateway_name, capabilities=cls.schema_declarations)
+                                    gateway=cls.gateway_name, capabilities=cls.schema_declarations,
+                                    schema_name=self.schema_name)
         return self
 
 

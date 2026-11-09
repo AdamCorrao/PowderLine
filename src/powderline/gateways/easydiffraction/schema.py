@@ -102,8 +102,8 @@ P = BoundedRefinableParameter
 # --- versions (A65) -------------------------------------------------------------
 
 ENGINE_SCHEMA_VERSION = "0.1.0"
-SUPPORTED_ENGINE_SCHEMAS = "==0.1.0"
-REQUIRES_CORE_SCHEMA = "==0.1.0"
+SUPPORTED_ENGINE_SCHEMAS = ("==0.1.0",)
+REQUIRES_CORE_SCHEMA = ("==0.1.0",)
 
 #: The gateway's schema declarations (``capabilities()`` keys, A65). No engine
 #: version in the recipe: the library is pinned and read at run time (A157 B2).

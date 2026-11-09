@@ -1019,9 +1019,9 @@ def test_gateway_capabilities_has_expected_keys():
     assert "engine_schema_version" in caps
     assert caps["engine_schema_version"] == "0.1.0"
     assert "supported_engine_schemas" in caps
-    assert caps["supported_engine_schemas"] == "==0.1.0"
+    assert caps["supported_engine_schemas"] == ("==0.1.0",)
     assert "requires_core_schema" in caps
-    assert caps["requires_core_schema"] == "==0.1.0"
+    assert caps["requires_core_schema"] == ("==0.1.0",)
     assert "workflows" in caps
     assert "gsasii.rietveld" in caps["workflows"]
     assert "gsasii.spf" in caps["workflows"]

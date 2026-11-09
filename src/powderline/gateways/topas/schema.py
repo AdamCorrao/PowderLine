@@ -91,8 +91,8 @@ P = BoundedRefinableParameter
 # --- versions (A65, A143, A144) -----------------------------------------------
 
 ENGINE_SCHEMA_VERSION = "0.1.0"
-SUPPORTED_ENGINE_SCHEMAS = "==0.1.0"
-REQUIRES_CORE_SCHEMA = "==0.1.0"
+SUPPORTED_ENGINE_SCHEMAS = ("==0.1.0",)
+REQUIRES_CORE_SCHEMA = ("==0.1.0",)
 #: TOPAS major versions a ``topas.*`` 0.1.0 recipe may state (A143, A144): the membership check. Widened
 #: explicitly, one version at a time (with that version's goldens, ``tests/data/topas/native/golden/<version>/``).
 SUPPORTED_ENGINE_VERSIONS: tuple[str, ...] = ("6",)

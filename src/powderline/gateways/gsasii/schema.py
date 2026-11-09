@@ -79,8 +79,8 @@ from powderline.symmetry import cell_tie_groups
 # --- versions (A65, A81) ----------------------------------------------------
 
 ENGINE_SCHEMA_VERSION = "0.1.0"
-SUPPORTED_ENGINE_SCHEMAS = "==0.1.0"
-REQUIRES_CORE_SCHEMA = "==0.1.0"
+SUPPORTED_ENGINE_SCHEMAS = ("==0.1.0",)
+REQUIRES_CORE_SCHEMA = ("==0.1.0",)
 
 #: The gateway's schema declarations (``capabilities()`` keys, A65).
 DECLARATIONS = schema_declarations(

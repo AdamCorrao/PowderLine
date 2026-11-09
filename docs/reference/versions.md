@@ -33,11 +33,16 @@ Every accepted version is **declared** in the code:
 
 - the core declares the core-schema versions it accepts;
 - each gateway declares the engine-schema versions it accepts, and the core
-  versions each of them needs.
+  versions each of them needs;
+- a workflow added in a later schema version declares the versions it is
+  accepted at.
+
+Each declaration is a list of exact versions, such as `==0.1.0, ==0.1.1`.
 
 `powderline.validate()` checks a recipe's `core_schema_version`, then its
-`engine_schema_version`, then the pair. The error names the accepted versions
-and the PowderLine release:
+`engine_schema_version`, then the pair, then the workflow's own versions if
+it declares any. The error names the accepted versions and the PowderLine
+release:
 
 ```text
 core_schema_version: Value error, core_schema_version '0.1.1' is not supported by PowderLine 0.2.0 (accepted: ==0.1.0; current: 0.1.0)
@@ -46,8 +51,8 @@ core_schema_version: Value error, core_schema_version '0.1.1' is not supported b
 - A recipe with `core_schema_version: "0.1.0"` and
   `engine_schema_version: "0.1.0"` validates on every gateway below.
 - Any other pair is refused, even `0.1.1`, until a release declares it.
-- Declarations are exact (`==`). A release that accepts a second version lists
-  it once it has been checked, never as a range.
+- Declarations are lists of exact versions. A release that accepts a second
+  version adds it to the list once it has been checked, never as a range.
 - Which engine schema a recipe uses is read from `schema_name`, never from the
   version numbers.
 
@@ -59,9 +64,13 @@ core_schema_version: Value error, core_schema_version '0.1.1' is not supported b
 `powderline.support_matrix()` returns the same declarations, one dict per
 gateway, with the keys `gateway`, `powderline_version`,
 `core_schema_version`, `supported_core_schemas`, `engine_schema_version`,
-`supported_engine_schemas`, `requires_core_schema`, `engine_version_spec`,
-`workflows` and `declared`. A gateway that declares no versions is listed as
-undeclared, and its recipes are refused.
+`supported_engine_schemas`, `requires_core_schema`, `workflow_schemas`,
+`engine_version_spec`, `workflows` and `declared`. The version declarations
+are tuples of exact versions such as `("==0.1.0",)`; `requires_core_schema`
+may instead map each engine schema version to such a tuple, and
+`workflow_schemas` maps a `schema_name` to its `engine_schemas` and
+`core_schemas` (empty when no workflow declares its own). A gateway that
+declares no versions is listed as undeclared, and its recipes are refused.
 
 ## Engine versions
 

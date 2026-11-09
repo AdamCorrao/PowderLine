@@ -9,6 +9,15 @@ own history, on the [versions page](docs/reference/versions.md).
 
 ## [Unreleased]
 
+### Changed
+
+- Schema-version declarations are lists of exact versions, so a release can
+  accept two schema versions. `powderline.support_matrix()` returns
+  `supported_core_schemas`, `supported_engine_schemas` and
+  `requires_core_schema` as tuples such as `("==0.1.0",)` instead of strings,
+  and adds `workflow_schemas`. A gateway's `schema_declarations()` refuses a
+  specifier string ([versions](docs/reference/versions.md)).
+
 ## [0.2.0] - 2026-11-05
 
 PowderLine 0.2.0 is a clean break from the unified recipe schema 0.26.0: a

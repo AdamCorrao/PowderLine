@@ -35,8 +35,8 @@ from powderline.schema_core import (
 
 pytestmark = pytest.mark.core
 
-DECL = schema_declarations(engine_schema_version="0.1.0", supported_engine_schemas="==0.1.0",
-                           requires_core_schema="==0.1.0")
+DECL = schema_declarations(engine_schema_version="0.1.0", supported_engine_schemas=("==0.1.0",),
+                           requires_core_schema=("==0.1.0",))
 
 
 def _data(n=5):
@@ -205,6 +205,6 @@ def test_recipe_validator_one_model_and_vowel_article():
 
 def test_schema_declarations_keys_in_order_then_extras():
     assert tuple(DECL) == DECLARATION_KEYS
-    d = schema_declarations(engine_schema_version="0.1.0", supported_engine_schemas="==0.1.0",
-                            requires_core_schema="==0.1.0", supported_engine_versions="==6")
+    d = schema_declarations(engine_schema_version="0.1.0", supported_engine_schemas=("==0.1.0",),
+                            requires_core_schema=("==0.1.0",), supported_engine_versions="==6")
     assert tuple(d) == DECLARATION_KEYS + ("supported_engine_versions",) and d["supported_engine_versions"] == "==6"

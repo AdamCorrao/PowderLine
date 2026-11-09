@@ -1,16 +1,26 @@
 """Schema-version compatibility: declared support sets, never version arithmetic.
 
+Every declaration is a list of exact versions, each written ``"==X.Y.Z"``
+(:func:`powderline.schema_core.exact_versions`). A version is accepted only if
+it is listed; nothing is inferred from version numbers and no range is
+written in advance. (A single PEP 440 specifier string is refused: in
+``"==0.1.0,==0.1.1"`` the comma means AND, so it would accept nothing.)
+
 Declarations:
 
 - core (:mod:`powderline.schema_core`): ``CORE_SCHEMA_VERSION`` and
-  ``SUPPORTED_CORE_SCHEMAS`` (a PEP 440 specifier);
+  ``SUPPORTED_CORE_SCHEMAS``;
 - each gateway, as keys of its ``capabilities()`` dict:
 
   - ``engine_schema_version`` -- the version new recipes are written against;
-  - ``supported_engine_schemas`` -- specifier of accepted engine schema versions;
-  - ``requires_core_schema`` -- specifier of the core versions it needs, or a
-    mapping ``{engine-schema specifier: core specifier}`` when different engine
-    schema versions need different core versions.
+    it must be one of the ``supported_engine_schemas``;
+  - ``supported_engine_schemas`` -- the engine schema versions accepted;
+  - ``requires_core_schema`` -- the core versions accepted with every engine
+    schema version, or a mapping ``{"==X.Y.Z": [core versions]}`` with one
+    entry per supported engine schema version when they differ;
+  - optionally ``workflow_schemas`` -- ``{schema_name: {"engine_schemas":
+    [...], "core_schemas": [...]}}`` for a workflow accepted at fewer versions
+    than the gateway (a workflow added in a later schema version).
 
 A gateway that does not declare these yet is reported as undeclared by
 :func:`support_matrix` and rejected by :func:`check_engine_schema_version`.
@@ -22,20 +32,24 @@ Engine-free (enforced by an import-block test).
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, Optional, Union
-
-from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
 
 from powderline.schema_core import (
     CORE_SCHEMA_VERSION,
     SUPPORTED_CORE_SCHEMAS,
     check_core_schema_version,
+    exact_versions,
+    format_versions,
     parse_version,
 )
 
 DECLARATION_KEYS = ("engine_schema_version", "supported_engine_schemas", "requires_core_schema")
 
-RequiresCore = Union[str, Mapping[str, str]]
+#: Optional declaration key: per-workflow version lists (see the module docstring).
+WORKFLOW_SCHEMAS_KEY = "workflow_schemas"
+
+VersionList = Sequence[str]
+RequiresCore = Union[VersionList, Mapping[str, VersionList]]
 
 
 def _powderline_version() -> str:
@@ -44,17 +58,11 @@ def _powderline_version() -> str:
     return __version__
 
 
-def _specifier(what: str, spec: str) -> SpecifierSet:
-    try:
-        return SpecifierSet(spec)
-    except InvalidSpecifier:
-        raise ValueError(f"{what} {spec!r} is not a valid PEP 440 specifier") from None
-
-
 def declarations(capabilities: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     """The schema declarations in a gateway's ``capabilities()``, or ``None`` if absent.
 
-    Raises ``ValueError`` when only some of the keys are declared.
+    Includes ``workflow_schemas`` when declared. Raises ``ValueError`` when only
+    some of the required keys are declared.
     """
     present = [k for k in DECLARATION_KEYS if k in capabilities]
     if not present:
@@ -62,49 +70,113 @@ def declarations(capabilities: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     if len(present) != len(DECLARATION_KEYS):
         missing = sorted(set(DECLARATION_KEYS) - set(present))
         raise ValueError(f"gateway {capabilities.get('name')!r} declares {present} but not {missing}")
-    return {k: capabilities[k] for k in DECLARATION_KEYS}
+    out = {k: capabilities[k] for k in DECLARATION_KEYS}
+    if WORKFLOW_SCHEMAS_KEY in capabilities:
+        out[WORKFLOW_SCHEMAS_KEY] = capabilities[WORKFLOW_SCHEMAS_KEY]
+    return out
 
 
-def schema_declarations(*, engine_schema_version: str, supported_engine_schemas: str,
-                        requires_core_schema: RequiresCore, **extra: Any) -> Dict[str, Any]:
-    """A gateway's ``DECLARATIONS``: the :data:`DECLARATION_KEYS` in order, then any engine extras."""
+def _check_requires(requires: RequiresCore, supported: VersionList) -> None:
+    if isinstance(requires, Mapping):
+        listed = set(exact_versions("supported_engine_schemas", supported))
+        for key, core in requires.items():
+            (version,) = exact_versions("requires_core_schema key", [key])
+            if version not in listed:
+                raise ValueError(f"requires_core_schema has an entry for engine schema {key}, which is not "
+                                 f"in supported_engine_schemas ({format_versions(supported)})")
+            exact_versions(f"requires_core_schema[{key!r}]", core)
+        missing = [v for v in supported if exact_versions("", [v])[0] not in
+                   {exact_versions("", [k])[0] for k in requires}]
+        if missing:
+            raise ValueError(f"requires_core_schema has no entry for engine schema {format_versions(missing)}")
+    else:
+        exact_versions("requires_core_schema", requires)
+
+
+def _check_workflow_schemas(workflows: Mapping[str, Mapping[str, VersionList]], supported: VersionList,
+                            requires: RequiresCore) -> None:
+    listed = set(exact_versions("supported_engine_schemas", supported))
+    for name, decl in workflows.items():
+        if set(decl) != {"engine_schemas", "core_schemas"}:
+            raise ValueError(f"workflow_schemas[{name!r}] must declare exactly engine_schemas and core_schemas, "
+                             f"got {sorted(decl)}")
+        for v in exact_versions(f"workflow_schemas[{name!r}].engine_schemas", decl["engine_schemas"]):
+            if v not in listed:
+                raise ValueError(f"workflow_schemas[{name!r}] lists engine schema {v}, which is not in "
+                                 f"supported_engine_schemas ({format_versions(supported)})")
+        exact_versions(f"workflow_schemas[{name!r}].core_schemas", decl["core_schemas"])
+
+
+def schema_declarations(*, engine_schema_version: str, supported_engine_schemas: VersionList,
+                        requires_core_schema: RequiresCore,
+                        workflow_schemas: Optional[Mapping[str, Mapping[str, VersionList]]] = None,
+                        **extra: Any) -> Dict[str, Any]:
+    """A gateway's ``DECLARATIONS``: the :data:`DECLARATION_KEYS` in order, then
+    ``workflow_schemas`` if given, then any engine extras.
+
+    Checks the declarations themselves and raises ``ValueError`` if one is
+    malformed: every list holds exact versions, ``engine_schema_version`` is
+    supported, a ``requires_core_schema`` mapping has exactly one entry per
+    supported engine schema version, and a workflow lists only supported
+    engine schema versions.
+    """
+    exact_versions("supported_engine_schemas", supported_engine_schemas)  # refuses a bare string before tuple()
+    supported = tuple(supported_engine_schemas)
+    if not isinstance(requires_core_schema, Mapping):
+        exact_versions("requires_core_schema", requires_core_schema)
+    if parse_version("engine_schema_version", engine_schema_version) not in exact_versions(
+            "supported_engine_schemas", supported):
+        raise ValueError(f"engine_schema_version {engine_schema_version} is not in supported_engine_schemas "
+                         f"({format_versions(supported)})")
+    requires = ({k: tuple(v) for k, v in requires_core_schema.items()}
+                if isinstance(requires_core_schema, Mapping) else tuple(requires_core_schema))
+    _check_requires(requires, supported)
     out: Dict[str, Any] = {"engine_schema_version": engine_schema_version,
-                           "supported_engine_schemas": supported_engine_schemas,
-                           "requires_core_schema": requires_core_schema}
+                           "supported_engine_schemas": supported,
+                           "requires_core_schema": requires}
+    if workflow_schemas is not None:
+        workflows = {name: {k: tuple(v) for k, v in decl.items()} for name, decl in workflow_schemas.items()}
+        _check_workflow_schemas(workflows, supported, requires)
+        out[WORKFLOW_SCHEMAS_KEY] = workflows
     out.update(extra)
     return out
 
 
-def required_core_schemas(requires: RequiresCore, engine_schema_version: str) -> str:
-    """The core specifier that ``engine_schema_version`` requires.
+def required_core_schemas(requires: RequiresCore, engine_schema_version: str) -> tuple[str, ...]:
+    """The core versions accepted with ``engine_schema_version``.
 
-    ``requires`` is a single specifier, or a mapping whose first key (in
-    declaration order) containing ``engine_schema_version`` applies.
+    ``requires`` is a list of exact versions (the same for every engine schema
+    version), or a mapping keyed by exact engine schema versions.
     """
-    if isinstance(requires, str):
-        return requires
-    if not isinstance(requires, Mapping):
+    if isinstance(requires, Mapping):
+        version = parse_version("engine_schema_version", engine_schema_version)
+        for key, core in requires.items():
+            if exact_versions("requires_core_schema key", [key])[0] == version:
+                exact_versions(f"requires_core_schema[{key!r}]", core)
+                return tuple(core)
         raise ValueError(
-            "requires_core_schema must be a specifier string or a mapping "
-            f"{{engine-schema specifier: core specifier}}, got {type(requires).__name__}"
+            f"requires_core_schema has no entry for engine schema {engine_schema_version} "
+            f"(keys: {', '.join(requires)})"
         )
-    version = parse_version("engine_schema_version", engine_schema_version)
-    for engine_spec, core_spec in requires.items():
-        if version in _specifier("requires_core_schema key", engine_spec):
-            return core_spec
-    raise ValueError(
-        f"requires_core_schema has no entry for engine schema {engine_schema_version} "
-        f"(keys: {', '.join(requires)})"
-    )
+    if isinstance(requires, str) or not isinstance(requires, Sequence):
+        raise ValueError(
+            "requires_core_schema must be a list of exact versions or a mapping "
+            f"{{engine-schema version: [core versions]}}, got {requires!r}"
+        )
+    exact_versions("requires_core_schema", requires)
+    return tuple(requires)
 
 
 def check_engine_schema_version(core_schema_version: str, engine_schema_version: str, *,
-                                gateway: str, capabilities: Mapping[str, Any]) -> None:
+                                gateway: str, capabilities: Mapping[str, Any],
+                                schema_name: Optional[str] = None) -> None:
     """Raise ``ValueError`` unless the recipe's version pair is accepted.
 
     Checks, in order: the core version against :data:`SUPPORTED_CORE_SCHEMAS`; the
     engine version against the gateway's ``supported_engine_schemas``; the core
-    version against what that engine version ``requires_core_schema``.
+    version against what that engine version ``requires_core_schema``; then, if
+    ``schema_name`` has an entry in ``workflow_schemas``, both versions against
+    that workflow's own lists.
     """
     check_core_schema_version(core_schema_version)
     decl = declarations(capabilities)
@@ -113,19 +185,29 @@ def check_engine_schema_version(core_schema_version: str, engine_schema_version:
     pair = (f"core_schema_version {core_schema_version!r}, "
             f"engine_schema_version {engine_schema_version!r}")
     engine_v = parse_version("engine_schema_version", engine_schema_version)
+    core_v = parse_version("core_schema_version", core_schema_version)
     supported = decl["supported_engine_schemas"]
-    if engine_v not in _specifier("supported_engine_schemas", supported):
+    if engine_v not in exact_versions("supported_engine_schemas", supported):
         raise ValueError(
             f"{pair}: the {gateway!r} gateway of PowderLine {_powderline_version()} accepts "
-            f"engine schema {supported} (current: {decl['engine_schema_version']})"
+            f"engine schema {format_versions(supported)} (current: {decl['engine_schema_version']})"
         )
     needs = required_core_schemas(decl["requires_core_schema"], engine_schema_version)
-    if parse_version("core_schema_version", core_schema_version) not in _specifier(
-            "requires_core_schema", needs):
+    if core_v not in exact_versions("requires_core_schema", needs):
         raise ValueError(
             f"{pair}: {gateway!r} engine schema {engine_schema_version} requires core "
-            f"schema {needs} (PowderLine {_powderline_version()})"
+            f"schema {format_versions(needs)} (PowderLine {_powderline_version()})"
         )
+    workflow = (decl.get(WORKFLOW_SCHEMAS_KEY) or {}).get(schema_name) if schema_name else None
+    if workflow is not None:
+        engines, cores = workflow["engine_schemas"], workflow["core_schemas"]
+        if (engine_v not in exact_versions(f"workflow_schemas[{schema_name!r}].engine_schemas", engines)
+                or core_v not in exact_versions(f"workflow_schemas[{schema_name!r}].core_schemas", cores)):
+            raise ValueError(
+                f"{pair}: {schema_name!r} is accepted with engine schema {format_versions(engines)} and "
+                f"core schema {format_versions(cores)} (PowderLine {_powderline_version()}); write those "
+                "versions in the recipe"
+            )
 
 
 def support_matrix() -> List[Dict[str, Any]]:
@@ -151,6 +233,7 @@ def support_matrix() -> List[Dict[str, Any]]:
             "workflows": tuple(caps.get("workflows", ())),
             "engine_version_spec": caps.get("engine_version_spec"),
             "declared": decl is not None,
-            **(decl or {k: None for k in DECLARATION_KEYS}),
+            **{k: (decl or {}).get(k) for k in DECLARATION_KEYS},
+            WORKFLOW_SCHEMAS_KEY: dict((decl or {}).get(WORKFLOW_SCHEMAS_KEY) or {}),
         })
     return rows

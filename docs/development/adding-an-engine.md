@@ -59,13 +59,16 @@ registers a gateway in code without an entry point.
      ```python
      DECLARATIONS = compat.schema_declarations(
          engine_schema_version="0.1.0",
-         supported_engine_schemas="==0.1.0",
-         requires_core_schema="==0.1.0",
+         supported_engine_schemas=("==0.1.0",),
+         requires_core_schema=("==0.1.0",),
      )
      ```
 
-     `EngineRecipe` runs the check. A declaration is widened explicitly
-     later, never written as a range ([Policies](policies.md#versioning)).
+     Each declaration is a tuple of exact versions; `schema_declarations`
+     refuses anything else. `EngineRecipe` runs the check. A version is
+     added to the tuple once it has been checked, never written as a range,
+     and a workflow added in a later version is declared in
+     `workflow_schemas` ([Policies](policies.md#versioning)).
    - Export `SCHEMA_NAMES` and
      `validate_recipe = schema_core.recipe_validator({<schema_name>: <model>, ...}, engine="<engine>", title="<Engine>Recipe")`.
      It accepts a dict or a validated model and reports an unknown
