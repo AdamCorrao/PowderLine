@@ -16,6 +16,7 @@ preview = ["pixi-build"]
 #   gsasii           + GSAS-II (pixi-build) and the GSAS-II-only tooling
 #                    (server).
 #   easydiffraction  + easydiffraction (Python >=3.12); no GSAS-II.
+#   maud             + MAUD (pixi-build, Java) and OpenJDK; no GSAS-II.
 #   all              every engine.
 #   dev              all + docs/test tooling: the contributor env.
 #
@@ -156,6 +157,23 @@ easydiffraction = "==0.21.1"
 test-easydiffraction = { cmd = 'pytest -m "easydiffraction"', env = { PYTHONPATH = "$PIXI_PROJECT_ROOT/src" } }
 
 # ---------------------------------------------------------------------------
+# maud: MAUD (Materials Analysis Using Diffraction), a Java program run as a
+# subprocess. No Python package: the gateway starts the env's `java` on the
+# jars in $CONDA_PREFIX/share/maud/lib.
+# ---------------------------------------------------------------------------
+[feature.maud.dependencies]
+# MAUD is built as a conda package via pixi-build (ant + OpenJDK 21, noarch)
+# from the maintainer's fork of luttero/Maud, branch `pixi-build`, which adds
+# pixi.toml and recipe/ to MAUD v3.09. The pin is the COMMIT, as for GSAS-II,
+# so a re-lock cannot move MAUD; it builds MAUD 3.09 with class files
+# identical to the official v3.09 release. Moving the pin is a deliberate
+# change: compare the build with the official release again.
+maud = { git = "https://github.com/AdamCorrao/maud.git", rev = "9fb1c06528827ed0db94e64522115de07efcace6" }
+# The package allows Java 21 to 25 at run time (Java 26 removed java.applet,
+# which MAUD uses); PowderLine pins the Java MAUD is built and verified with.
+openjdk = "21.*"
+
+# ---------------------------------------------------------------------------
 # dev: docs/test tooling on top of every engine.
 # ---------------------------------------------------------------------------
 [feature.dev.dependencies]
@@ -178,5 +196,6 @@ docs-clean = "python -c \"import shutil; shutil.rmtree('docs/_build', ignore_err
 [environments]
 gsasii = ["gsasii"]
 easydiffraction = ["easydiffraction"]
-all = ["gsasii", "easydiffraction"]
-dev = ["gsasii", "easydiffraction", "dev"]
+maud = ["maud"]
+all = ["gsasii", "easydiffraction", "maud"]
+dev = ["gsasii", "easydiffraction", "maud", "dev"]
