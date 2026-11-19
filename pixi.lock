@@ -327,7 +327,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.1-pyhc364b38_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.1-pyh5ded981_0.conda
       - conda_source: gsas-ii[df75d1dd] @ git+https://github.com/tacaswell/gsas-ii?rev=e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f#e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f
-      - conda_source: maud[c73dd357] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+      - conda_source: maud[12613c56] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/0c/2c/b3f99646d4cea0dcb14450c86713aa846d6ee6ec4c3d9fa465739c321316/easydiffraction-0.21.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0e/b7/a82a49bf88340b837ef6972b508a1604ae377b9e6904b46b10cf5f1cf925/yarl-1.25.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
@@ -592,7 +592,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - conda_source: gsas-ii[b91ad120] @ git+https://github.com/tacaswell/gsas-ii?rev=e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f#e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f
-      - conda_source: maud[72e718a9] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+      - conda_source: maud[c8461372] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/0c/2c/b3f99646d4cea0dcb14450c86713aa846d6ee6ec4c3d9fa465739c321316/easydiffraction-0.21.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0c/ab/6e5080ee374f875296c4243c381bbdef97a9ac39c6e3ce1d5f7d42cb78d6/frozenlist-1.8.0-cp313-cp313-macosx_11_0_arm64.whl
@@ -866,7 +866,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
       - conda_source: gsas-ii[571c1f92] @ git+https://github.com/tacaswell/gsas-ii?rev=e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f#e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f
-      - conda_source: maud[40c45f23] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+      - conda_source: maud[f3e338de] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/01/bc/e0a7b84af04ec02d73a48aa71f091e1e4a2107e3074b7ce12195b66901f4/propcache-0.5.4-cp313-cp313-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/0c/2c/b3f99646d4cea0dcb14450c86713aa846d6ee6ec4c3d9fa465739c321316/easydiffraction-0.21.1-py3-none-any.whl
@@ -1549,7 +1549,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/zarr-3.4.1-pyhc364b38_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.1-pyh5ded981_0.conda
       - conda_source: gsas-ii[df75d1dd] @ git+https://github.com/tacaswell/gsas-ii?rev=e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f#e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f
-      - conda_source: maud[c73dd357] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+      - conda_source: maud[12613c56] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/0c/2c/b3f99646d4cea0dcb14450c86713aa846d6ee6ec4c3d9fa465739c321316/easydiffraction-0.21.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0e/b7/a82a49bf88340b837ef6972b508a1604ae377b9e6904b46b10cf5f1cf925/yarl-1.25.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
@@ -1840,7 +1840,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - conda_source: gsas-ii[b91ad120] @ git+https://github.com/tacaswell/gsas-ii?rev=e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f#e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f
-      - conda_source: maud[72e718a9] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+      - conda_source: maud[c8461372] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/0c/2c/b3f99646d4cea0dcb14450c86713aa846d6ee6ec4c3d9fa465739c321316/easydiffraction-0.21.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0c/ab/6e5080ee374f875296c4243c381bbdef97a9ac39c6e3ce1d5f7d42cb78d6/frozenlist-1.8.0-cp313-cp313-macosx_11_0_arm64.whl
@@ -2140,7 +2140,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
       - conda_source: gsas-ii[571c1f92] @ git+https://github.com/tacaswell/gsas-ii?rev=e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f#e0910fc19bdd829a10f0204e3e4f4eaa38ad5e0f
-      - conda_source: maud[40c45f23] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+      - conda_source: maud[f3e338de] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/01/bc/e0a7b84af04ec02d73a48aa71f091e1e4a2107e3074b7ce12195b66901f4/propcache-0.5.4-cp313-cp313-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/0c/2c/b3f99646d4cea0dcb14450c86713aa846d6ee6ec4c3d9fa465739c321316/easydiffraction-0.21.1-py3-none-any.whl
@@ -3666,7 +3666,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/urllib3-2.8.0-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/uvicorn-0.54.0-pyh53cf698_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/uvicorn-standard-0.54.0-h6c8c7fd_0.conda
-      - conda_source: maud[c73dd357] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+      - conda_source: maud[12613c56] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
       - pypi: ./
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
@@ -3791,7 +3791,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/yaml-0.2.5-h74c22ad_3.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
-      - conda_source: maud[72e718a9] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+      - conda_source: maud[c8461372] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
       - pypi: ./
       win-64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
@@ -3918,7 +3918,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/yaml-0.2.5-h6a83c73_3.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
-      - conda_source: maud[40c45f23] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+      - conda_source: maud[f3e338de] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
       - pypi: ./
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
@@ -4485,6 +4485,24 @@ packages:
     - fonts-conda-ecosystem
   size: 296881
   timestamp: 1794971310653
+- conda: https://conda.anaconda.org/conda-forge/linux-64/fontconfig-2.18.4-h4db4eae_0.conda
+  sha256: 0bc4c652727b3f9002d6a04c58823a3afc48ecd8c09b1ce5b2760bb5978d192e
+  md5: 794ed3b23b32d04f9cb91e4e0df140dd
+  depends:
+  - __glibc >=2.17,<3.0.a0
+  - libexpat >=2.9.0,<3.0a0
+  - libfreetype >=2.14.3
+  - libfreetype6 >=2.14.3
+  - libgcc >=15
+  - libuuid >=2.42.4,<3.0a0
+  - libzlib >=1.3.2,<2.0a0
+  license: MIT
+  run_exports:
+    weak:
+    - fontconfig >=2.18.4,<3.0a0
+    - fonts-conda-ecosystem
+  size: 298277
+  timestamp: 1795088066936
 - conda: https://conda.anaconda.org/conda-forge/linux-64/fonttools-4.66.1-py313h6cd9899_0.conda
   sha256: af48e493a3f6f2e54c19e58607a26e9b3e0cca4c4aab45e2ba161f906069f9ac
   md5: bc5e99327ffd810f4e3574315ed2d954
@@ -5408,6 +5426,23 @@ packages:
     - libcups >=2.3.3,<2.4.0a0
   size: 4518030
   timestamp: 1770902209173
+- conda: https://conda.anaconda.org/conda-forge/linux-64/libcups-2.4.20-h78cb948_0.conda
+  sha256: 3cd726678dd596ae68125a41e20645f810cb21c313875e27730462be6f318ce4
+  md5: fc2ac6098bfab98bd2a54796e0bc41a0
+  depends:
+  - __glibc >=2.17,<3.0.a0
+  - krb5 >=1.22.2,<1.23.0a0
+  - libgcc >=15
+  - libstdcxx >=15
+  - libzlib >=1.3.2,<2.0a0
+  - openssl >=3.5.9,<4.0a0
+  license: Apache-2.0
+  license_family: Apache
+  run_exports:
+    weak:
+    - libcups >=2.4.20,<3.0a0
+  size: 4656027
+  timestamp: 1794877297357
 - conda: https://conda.anaconda.org/conda-forge/linux-64/libcurl-8.22.0-ha042cf0_0.conda
   sha256: 483b7eb97f56fbb3a9cb7190d33012dfa0a5aaed99ede61465563cd97dd82504
   md5: e617deee7af8eb0c04f6296d12b54157
@@ -7054,6 +7089,41 @@ packages:
   run_exports: {}
   size: 186415721
   timestamp: 1787924895951
+- conda: https://conda.anaconda.org/conda-forge/linux-64/openjdk-21.0.13.1-h1602c4f_1.conda
+  sha256: 65a7134b24b7c4ae36669d54846fe443d3b737755efeaac77ada5209e1778a4c
+  md5: 367f3d9a9ef51b9c7f1888498c6e3b75
+  depends:
+  - xorg-libx11
+  - xorg-libxext
+  - xorg-libxi
+  - xorg-libxrender
+  - xorg-libxtst
+  - libstdcxx >=15
+  - libgcc >=15
+  - __glibc >=2.17,<3.0.a0
+  - lcms2 >=2.20,<3.0a0
+  - libharfbuzz >=15.1.0
+  - libzlib >=1.3.2,<2.0a0
+  - xorg-libxrandr >=1.5.5,<2.0a0
+  - xorg-libxrender >=0.9.13,<0.10.0a0
+  - giflib >=6.1.3,<6.2.0a0
+  - xorg-libxext >=1.3.7,<2.0a0
+  - xorg-libxt >=1.3.1,<2.0a0
+  - libpng >=1.6.59,<1.7.0a0
+  - libfreetype >=2.14.3
+  - libfreetype6 >=2.14.3
+  - xorg-libxi >=1.8.4,<2.0a0
+  - libjpeg-turbo >=3.2.1,<4.0a0
+  - xorg-libxtst >=1.2.6,<2.0a0
+  - fontconfig >=2.18.3,<3.0a0
+  - fonts-conda-ecosystem
+  - xorg-libx11 >=1.8.14,<2.0a0
+  - libcups >=2.4.20,<3.0a0
+  - alsa-lib >=1.2.16.1,<1.3.0a0
+  license: GPL-2.0-or-later WITH Classpath-exception-2.0
+  run_exports: {}
+  size: 186956775
+  timestamp: 1795046737422
 - conda: https://conda.anaconda.org/conda-forge/linux-64/openjpeg-2.5.4-heb1ab33_2.conda
   sha256: 131688a88bea8da92fe418c4558c5073435e2848911bc4c836c3a9dd5994b4aa
   md5: a3f3ac7a68d01c198e276dbb99e62032
@@ -14429,6 +14499,16 @@ packages:
   run_exports: {}
   size: 181007997
   timestamp: 1787925143330
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/openjdk-21.0.13.1-h2da27d0_1.conda
+  sha256: 3e370f6caf61bee4731dfb7f6095172d06b31e3ddb7d424ee275107456f73241
+  md5: 3bcd4863963df05301f796309557787d
+  depends:
+  - __osx >=11.0
+  - libzlib >=1.3.2,<2.0a0
+  license: GPL-2.0-or-later WITH Classpath-exception-2.0
+  run_exports: {}
+  size: 180142447
+  timestamp: 1795046598298
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/openjpeg-2.5.4-h4d1e80c_2.conda
   sha256: e71bd04b5d0e39f39a3c039d021d3b76cd65bee3032e7f859ab7082f0ace8be5
   md5: 487d92910109a711fdb77631bf1aabf0
@@ -17701,6 +17781,18 @@ packages:
   run_exports: {}
   size: 180791013
   timestamp: 1787925074520
+- conda: https://conda.anaconda.org/conda-forge/win-64/openjdk-21.0.13.1-h18f690b_1.conda
+  sha256: 5d4070c4aa4e289d70f775310c594a216bcc995b96c1787bb058adf344e663a6
+  md5: c07ec8f9f7a71dc081e6ab9396470921
+  depends:
+  - vc >=14.3,<15
+  - vc14_runtime >=14.44.35208
+  - ucrt >=10.0.20348.0
+  - symlink-exe-runtime >=1.0,<2.0a0
+  license: GPL-2.0-or-later WITH Classpath-exception-2.0
+  run_exports: {}
+  size: 180498141
+  timestamp: 1795046583306
 - conda: https://conda.anaconda.org/conda-forge/win-64/openjpeg-2.5.4-h90fa87c_2.conda
   sha256: d1c630ccd9ae0898b48d84e986f4c330f66a25e535f99efe8cbf03f042b33da5
   md5: d9b2cb1079cf59651722c09aa3a9f840
@@ -18536,6 +18628,17 @@ packages:
   run_exports: {}
   size: 4387065
   timestamp: 1791443359871
+- conda: https://conda.anaconda.org/conda-forge/win-64/symlink-exe-runtime-1.0-h6590445_3.conda
+  sha256: 1e2c89d017249d4ce4b84a4700a61f5dae0acf15d45b6295610edf3b4417810f
+  md5: 1eeb31c28a41aed6bdd932a3f3d58ef1
+  depends:
+  - ucrt >=10.0.20348.0
+  - vc >=14.3,<15
+  - vc14_runtime >=14.44.35208
+  license: BSD-3-Clause
+  run_exports: {}
+  size: 14039
+  timestamp: 1795041577359
 - conda: https://conda.anaconda.org/conda-forge/win-64/symlink-exe-runtime-1.0-hfd05255_2.conda
   sha256: 25a7eaad98aabe1f4f137ecac53cb45de881cc88d399738f95278f0449f97c28
   md5: 2f96340000d8b3957ecb0978cfed0486
@@ -19342,39 +19445,7 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/noarch/tomli-2.5.0-pyh5ded981_0.conda
   - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026c-h151e31d_0.conda
   - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.45.1-pyhd8ed1ab_1.conda
-- conda_source: maud[40c45f23] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
-  version: '3.09'
-  build: h4616a5c_0
-  subdir: noarch
-  noarch: generic
-  variants:
-    target_platform: noarch
-  depends:
-  - openjdk >=21,<26
-  license: BSD-3-Clause
-  build_packages:
-  - conda: https://conda.anaconda.org/conda-forge/win-64/ant-1.10.18-h11686cb_0.conda
-  - conda: https://conda.anaconda.org/conda-forge/win-64/openjdk-21.0.10-h56f2b75_22.conda
-  - conda: https://conda.anaconda.org/conda-forge/win-64/symlink-exe-runtime-1.0-hfd05255_2.conda
-  - conda: https://conda.anaconda.org/conda-forge/win-64/ucrt-10.0.26100.0-h57928b3_0.conda
-  - conda: https://conda.anaconda.org/conda-forge/win-64/vc-14.5-hda273ae_44.conda
-  - conda: https://conda.anaconda.org/conda-forge/win-64/vc14_runtime-14.51.36247-hb06f545_44.conda
-  - conda: https://conda.anaconda.org/conda-forge/win-64/vcomp14-14.51.36247-h1c3f1cb_44.conda
-- conda_source: maud[72e718a9] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
-  version: '3.09'
-  build: h4616a5c_0
-  subdir: noarch
-  noarch: generic
-  variants:
-    target_platform: noarch
-  depends:
-  - openjdk >=21,<26
-  license: BSD-3-Clause
-  build_packages:
-  - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ant-1.10.18-h820172f_0.conda
-  - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libzlib-1.3.2-h8088a28_3.conda
-  - conda: https://conda.anaconda.org/conda-forge/osx-arm64/openjdk-21.0.10-hff8554d_22.conda
-- conda_source: maud[c73dd357] @ git+https://github.com/adamcorrao/maud?rev=9fb1c06528827ed0db94e64522115de07efcace6#9fb1c06528827ed0db94e64522115de07efcace6
+- conda_source: maud[12613c56] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
   version: '3.09'
   build: h4616a5c_0
   subdir: noarch
@@ -19390,7 +19461,7 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/linux-64/ant-1.10.18-hfc2019e_0.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/cairo-1.18.6-h9f5ca07_2.conda
-  - conda: https://conda.anaconda.org/conda-forge/linux-64/fontconfig-2.18.3-h4db4eae_3.conda
+  - conda: https://conda.anaconda.org/conda-forge/linux-64/fontconfig-2.18.4-h4db4eae_0.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/giflib-6.1.3-hebe6cf0_2.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/graphite2-1.3.15-h54a6638_1.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/icu-79.1-py314hb486520_0.conda
@@ -19398,7 +19469,7 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/linux-64/krb5-1.22.2-hbc21106_2.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/lcms2-2.20-h9073bf1_0.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/lerc-4.3.0-he78707d_0.conda
-  - conda: https://conda.anaconda.org/conda-forge/linux-64/libcups-2.3.3-h7a8fb5f_6.conda
+  - conda: https://conda.anaconda.org/conda-forge/linux-64/libcups-2.4.20-h78cb948_0.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/libdeflate-1.26-h351257e_0.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/libedit-3.1.20260512-pl5321h373387f_0.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/libexpat-2.9.0-hd2095e1_0.conda
@@ -19420,7 +19491,7 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/linux-64/libxcb-1.17.0-hb83e432_3.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.3.2-h25fd6f3_3.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/ncurses-6.6-hdb14827_1.conda
-  - conda: https://conda.anaconda.org/conda-forge/linux-64/openjdk-21.0.10-h1602c4f_22.conda
+  - conda: https://conda.anaconda.org/conda-forge/linux-64/openjdk-21.0.13.1-h1602c4f_1.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/openssl-3.6.5-h781a0a9_0.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/pcre2-10.49-h8b3dc9c_0.conda
   - conda: https://conda.anaconda.org/conda-forge/linux-64/pixman-0.46.4-h54a6638_3.conda
@@ -19445,6 +19516,38 @@ packages:
   - conda: https://conda.anaconda.org/conda-forge/noarch/font-ttf-ubuntu-0.83-h77eed37_4.conda
   - conda: https://conda.anaconda.org/conda-forge/noarch/fonts-conda-ecosystem-1-0.tar.bz2
   - conda: https://conda.anaconda.org/conda-forge/noarch/fonts-conda-forge-1-hc364b38_1.conda
+- conda_source: maud[c8461372] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
+  version: '3.09'
+  build: h4616a5c_0
+  subdir: noarch
+  noarch: generic
+  variants:
+    target_platform: noarch
+  depends:
+  - openjdk >=21,<26
+  license: BSD-3-Clause
+  build_packages:
+  - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ant-1.10.18-h820172f_0.conda
+  - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libzlib-1.3.2-h8088a28_3.conda
+  - conda: https://conda.anaconda.org/conda-forge/osx-arm64/openjdk-21.0.13.1-h2da27d0_1.conda
+- conda_source: maud[f3e338de] @ git+https://github.com/adamcorrao/maud?rev=24b9df4f56ff33d70c002dff53eb781ae6cca049#24b9df4f56ff33d70c002dff53eb781ae6cca049
+  version: '3.09'
+  build: h4616a5c_0
+  subdir: noarch
+  noarch: generic
+  variants:
+    target_platform: noarch
+  depends:
+  - openjdk >=21,<26
+  license: BSD-3-Clause
+  build_packages:
+  - conda: https://conda.anaconda.org/conda-forge/win-64/ant-1.10.18-h11686cb_0.conda
+  - conda: https://conda.anaconda.org/conda-forge/win-64/openjdk-21.0.13.1-h18f690b_1.conda
+  - conda: https://conda.anaconda.org/conda-forge/win-64/symlink-exe-runtime-1.0-h6590445_3.conda
+  - conda: https://conda.anaconda.org/conda-forge/win-64/ucrt-10.0.26100.0-h57928b3_0.conda
+  - conda: https://conda.anaconda.org/conda-forge/win-64/vc-14.5-hda273ae_44.conda
+  - conda: https://conda.anaconda.org/conda-forge/win-64/vc14_runtime-14.51.36247-hb06f545_44.conda
+  - conda: https://conda.anaconda.org/conda-forge/win-64/vcomp14-14.51.36247-h1c3f1cb_44.conda
 - pypi: ./
   name: powderline
   requires_dist:
