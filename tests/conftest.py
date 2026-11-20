@@ -60,7 +60,7 @@ def pytest_collection_modifyitems(config, items):
 
 CORE_GUARD_ENV = "POWDERLINE_CORE_GUARD"
 
-#: Top-level packages no core/topas_gen/maud_gen test may import: the engines
+#: Top-level packages no core, topas_gen or maud_gen test may import: the engines
 #: and their calculators (P-21); a test that needs one is `gsasii` or
 #: `easydiffraction`. MAUD is Java, not a Python package: nothing to block here.
 CORE_GUARD_BLOCKED = ("GSASII", "easydiffraction", "cryspy", "pycrysfml", "crysfml")
