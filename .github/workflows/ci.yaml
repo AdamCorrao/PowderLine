@@ -21,10 +21,11 @@ defaults:
 
 # Test matrix: one job per pixi environment x (linux, windows). The
 # suites are pytest marker selections (pyproject.toml) bound to pixi tasks
-# (pixi.toml): `core` runs the engine-free suites in the default env with the
-# core guard on (tests/conftest.py), `gsasii` and `easydiffraction` run their
-# engine's suite in its env. Only `topas_exec` is absent: it needs tc.exe and
-# stays a manual gate step on the TOPAS machine. Every job is gated to the
+# (pixi.toml): `core` runs the engine-free suites (core, topas_gen, maud_gen)
+# in the default env with the core guard on (tests/conftest.py), `gsasii`
+# and `easydiffraction` run their engine's suite in its env. Only
+# `topas_exec` is absent: it needs tc.exe and stays a manual gate step on the
+# TOPAS machine. Every job is gated to the
 # upstream repository: CI runs with the PR to NSLS2/PowderLine, not on
 # forks, and each job's command is proven locally first:
 #   pixi run test · pixi run -e gsasii test-gsasii · pixi run -e easydiffraction test-easydiffraction · pixi run docs
@@ -53,7 +54,7 @@ jobs:
           environments: default
           cache: true
           cache-write: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
-      - name: Engine-free suites (core + topas_gen, core guard on)
+      - name: Engine-free suites (core + topas_gen + maud_gen, core guard on)
         run: pixi run test
       - name: Generated field tables and support matrix are current
         run: pixi run fields-check

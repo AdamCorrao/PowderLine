@@ -92,8 +92,8 @@ testpaths = ["tests"]
 # exactly ONE suite marker -- tests/conftest.py refuses to run otherwise -- plus
 # the optional `slow`. The pixi tasks select on them (`test`, `test-gsasii`,
 # `test-easydiffraction`, `test-topas`, `test-all`; see pixi.toml), and a run
-# restricted to core/topas_gen installs the core guard (conftest.py) that
-# blocks every engine import.
+# restricted to core/topas_gen/maud_gen installs the core guard (conftest.py)
+# that blocks every engine import.
 addopts = "--strict-markers"
 markers = [
     "core: imports no engine and runs no engine subprocess; the no-plugin suite of the default env",
@@ -101,5 +101,7 @@ markers = [
     "topas_gen: TOPAS input generation, goldens, schema -- engine-free (gemmi only); runs in the default env",
     "topas_exec: executes tc.exe -- the TOPAS Windows machine only; skips with a reason unless POWDERLINE_TOPAS_DIR and POWDERLINE_TOPAS_VERSION are set",
     "easydiffraction: imports easydiffraction/cryspy/CrysFML; needs the easydiffraction env",
+    "maud_gen: MAUD input writing, output reading, schema -- engine-free (no Java, no MAUD); runs in the default env",
+    "maud: runs MAUD (Java); needs the maud env",
     "slow: a full refinement runs (kicker subprocess, execution_mode='subprocess', the GSAS-II server, the easydiffraction goldens)",
 ]

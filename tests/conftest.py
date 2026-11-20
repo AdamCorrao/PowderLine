@@ -20,7 +20,7 @@ EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 #: The engine-class markers declared in pyproject.toml. Every test carries
 #: exactly one of them (module-level ``pytestmark`` as a rule; per-test marks
 #: only in a module that mixes classes), plus the optional ``slow``.
-SUITE_MARKERS = ("core", "gsasii", "topas_gen", "topas_exec", "easydiffraction")
+SUITE_MARKERS = ("core", "gsasii", "topas_gen", "topas_exec", "easydiffraction", "maud_gen", "maud")
 
 
 def pytest_collection_modifyitems(config, items):
@@ -47,10 +47,10 @@ def pytest_collection_modifyitems(config, items):
 # ─── The core guard (re/09, P-26; master plan invariant §4.4) ─────────────────
 #
 # A pytest run restricted to the engine-free suites (`-m core`, `-m topas_gen`,
-# `-m "core or topas_gen"`, ... -- any -m expression that can select no
-# gsasii/easydiffraction/topas_exec item) must pass in an env that HAS the
-# engines without ever importing one: that is the enforceable form of the
-# no-plugin guarantee. The guard is installed in pytest_configure, before
+# `-m maud_gen`, `-m "core or topas_gen or maud_gen"`, ... -- any -m expression
+# that can select no gsasii/easydiffraction/topas_exec/maud item) must pass in
+# an env that HAS the engines without ever importing one: that is the
+# enforceable form of the no-plugin guarantee. The guard is installed in pytest_configure, before
 # collection, so a module-level engine import in a mis-marked test fails too;
 # a module that imports its engine through pytest.importorskip is skipped, as
 # it would be in the real core env.
@@ -60,11 +60,16 @@ def pytest_collection_modifyitems(config, items):
 
 CORE_GUARD_ENV = "POWDERLINE_CORE_GUARD"
 
-#: Top-level packages no core/topas_gen test may import: the engines and their
-#: calculators (P-21); a test that needs one is `gsasii` or `easydiffraction`.
+#: Top-level packages no core/topas_gen/maud_gen test may import: the engines
+#: and their calculators (P-21); a test that needs one is `gsasii` or
+#: `easydiffraction`. MAUD is Java, not a Python package: nothing to block here.
 CORE_GUARD_BLOCKED = ("GSASII", "easydiffraction", "cryspy", "pycrysfml", "crysfml")
 
-ENGINE_MARKERS = tuple(m for m in SUITE_MARKERS if m not in ("core", "topas_gen"))
+#: The engine-free generation markers (TOPAS input; MAUD input and output
+#: files) are not engine markers: they need no engine. The guard's refusal to
+#: start MAUD's java comes with the MAUD runner (plan MP4), as run_tc's refusal
+#: below does for tc.exe (MR-01, the TOPAS precedent).
+ENGINE_MARKERS = tuple(m for m in SUITE_MARKERS if m not in ("core", "topas_gen", "maud_gen"))
 
 
 def markexpr_excludes_engines(markexpr: str) -> bool:

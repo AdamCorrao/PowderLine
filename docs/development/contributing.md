@@ -39,7 +39,7 @@ The pixi task `kicker` runs the same command. Every option is on
 
 | Command | What it runs | Where |
 |---|---|---|
-| `pixi run test` | The engine-free suites (`core`, `topas_gen`), with a guard that fails on any engine import | any environment |
+| `pixi run test` | The engine-free suites (`core`, `topas_gen`, `maud_gen`), with a guard that fails on any engine import | any environment |
 | `pixi run -e gsasii test-gsasii` | The GSAS-II suite, slow regressions included | `gsasii` |
 | `pixi run -e easydiffraction test-easydiffraction` | The easydiffraction suite (about 18 minutes) | `easydiffraction` |
 | `pixi run test-topas` | TOPAS input generation, and `tc.exe` runs where TOPAS is installed | any; runs TOPAS only on its machine |
@@ -54,9 +54,9 @@ pixi run -e gsasii test-gsasii -m "gsasii and not slow"
 ```
 
 Every test carries exactly one suite marker (`core`, `gsasii`, `topas_gen`,
-`topas_exec`, `easydiffraction`), plus the optional `slow`. The markers are
-declared in `pyproject.toml`, and `tests/conftest.py` refuses a test with
-none or two.
+`topas_exec`, `easydiffraction`, `maud_gen`, `maud`), plus the optional
+`slow`. The markers are declared in `pyproject.toml`, and `tests/conftest.py`
+refuses a test with none or two.
 
 The `topas_exec` tests run `tc.exe` only when two variables name the TOPAS
 installation. Otherwise they skip with a reason. In PowerShell:
@@ -212,7 +212,7 @@ tested. The one exception is TOPAS execution, which needs
   expands on every platform:
 
   ```toml
-  test = { cmd = 'pytest -m "core or topas_gen"', env = { PYTHONPATH = "$PIXI_PROJECT_ROOT/src" } }
+  test = { cmd = 'pytest -m "core or topas_gen or maud_gen"', env = { PYTHONPATH = "$PIXI_PROJECT_ROOT/src" } }
   ```
 
 - Don't write `PYTHONPATH=$PWD/src:$PYTHONPATH cmd`. The `:` separator is

@@ -26,6 +26,10 @@ pytestmark = pytest.mark.core
     ("core or topas_gen", True),
     ("core and not slow", True),
     ("(core or topas_gen) and not slow", True),
+    ("maud_gen", True),
+    ("core or topas_gen or maud_gen", True),  # the test task
+    ("maud", False),
+    ("maud_gen or maud", False),      # the test-maud task: MAUD may run
     ("", False),                      # unrestricted
     ("gsasii", False),
     ("easydiffraction", False),

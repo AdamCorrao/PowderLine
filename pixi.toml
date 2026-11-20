@@ -29,8 +29,9 @@ preview = ["pixi-build"]
 # for PYTHONPATH (cross-platform; docs/development/contributing.md, "Write portable pixi tasks").
 #
 # Test suites (markers declared in pyproject.toml, one per test):
-#   pixi run test                              core + topas_gen, engine-free, any env;
-#                                              installs the core guard (tests/conftest.py)
+#   pixi run test                              core + topas_gen + maud_gen, engine-free,
+#                                              any env; installs the core guard
+#                                              (tests/conftest.py)
 #   pixi run -e gsasii test-gsasii             GSAS-II suite incl. the slow regressions
 #   pixi run -e easydiffraction test-easydiffraction
 #   pixi run test-topas                        topas_gen + topas_exec; topas_exec runs tc.exe
@@ -50,8 +51,9 @@ doctor = { cmd = "python -m powderline.kicker --doctor", env = { PYTHONPATH = "$
 update-code-hash = "python scripts/update_code_hash.py"
 # The engine-free suites: what every env must pass without importing an engine
 # (the core guard makes an engine import fail). TOPAS input generation needs
-# only gemmi, so it belongs here and runs on every CI push.
-test = { cmd = 'pytest -m "core or topas_gen"', env = { PYTHONPATH = "$PIXI_PROJECT_ROOT/src" } }
+# only gemmi, so it belongs here and runs on every CI push; so do MAUD's input
+# writing and output reading (maud_gen), which need neither Java nor MAUD.
+test = { cmd = 'pytest -m "core or topas_gen or maud_gen"', env = { PYTHONPATH = "$PIXI_PROJECT_ROOT/src" } }
 # The TOPAS suite: generation everywhere; the topas_exec tests (tests/test_topas_exec.py) skip
 # with a reason unless POWDERLINE_TOPAS_DIR and POWDERLINE_TOPAS_VERSION name the TOPAS
 # installation, so they run only on the TOPAS Windows machine. The core guard is off here.
