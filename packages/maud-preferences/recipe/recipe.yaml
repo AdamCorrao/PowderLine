@@ -1,0 +1,29 @@
+# Compiles org.powderline.maud.MemoryPreferencesFactory with javac --release 21
+# and installs the jar into $PREFIX/share/powderline. noarch: one jar; the JVM
+# that loads it is the env's openjdk (or a declared MAUD's own). The build
+# scripts are build.sh (Linux, macOS) and build.bat (Windows): a noarch recipe
+# cannot select its script with `if: unix`.
+package:
+  name: powderline-maud-preferences
+  version: "0.1.0"
+
+source:
+  path: ..
+
+build:
+  number: 0
+  noarch: generic
+
+requirements:
+  build:
+    - openjdk 21.*
+
+tests:
+  - package_contents:
+      files:
+        - share/powderline/powderline-maud-preferences.jar
+
+about:
+  homepage: https://github.com/NSLS2/PowderLine
+  license: BSD-3-Clause
+  summary: In-memory java.util.prefs store for running MAUD from PowderLine

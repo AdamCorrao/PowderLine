@@ -176,6 +176,11 @@ openjdk = "21.*"
 # the maud env runs the suite on the same Python (unpinned it resolved 3.14,
 # and nothing here needs 3.14).
 python = "3.13.*"
+# The in-memory Java preference store every MAUD run uses, so no stored
+# preference reaches a run and a run writes none: PowderLine's own code,
+# built from source with OpenJDK 21 at install (packages/maud-preferences/)
+# into share/powderline/powderline-maud-preferences.jar.
+powderline-maud-preferences = { path = "packages/maud-preferences" }
 
 # ---------------------------------------------------------------------------
 # dev: docs/test tooling on top of every engine.

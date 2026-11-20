@@ -1,0 +1,10 @@
+# The in-memory Java preference store PowderLine runs MAUD with: a pixi-build
+# package of PowderLine's own code (no MAUD code), compiled from source with
+# OpenJDK 21 when the maud env is installed. It installs
+# share/powderline/powderline-maud-preferences.jar.
+[package]
+name = "powderline-maud-preferences"
+version = "0.1.0"
+
+[package.build]
+backend = { name = "pixi-build-rattler-build", version = "*" }
