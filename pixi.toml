@@ -172,6 +172,10 @@ maud = { git = "https://github.com/AdamCorrao/maud.git", rev = "24b9df4f56ff33d7
 # The package allows Java 21 to 25 at run time (Java 26 removed java.applet,
 # which MAUD uses); PowderLine pins the Java MAUD is built and verified with.
 openjdk = "21.*"
+# The Python minor version the default, gsasii, all and dev envs resolve, so
+# the maud env runs the suite on the same Python (unpinned it resolved 3.14,
+# and nothing here needs 3.14).
+python = "3.13.*"
 
 # ---------------------------------------------------------------------------
 # dev: docs/test tooling on top of every engine.
