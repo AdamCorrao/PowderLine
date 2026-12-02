@@ -160,8 +160,7 @@ def maud_space_group_problem(name: str) -> Optional[str]:
 
     ``C 2 2 2`` becomes a cubic group in MAUD without a message, whatever it is spelled (MQ-72); a setting in
     gemmi's full table but not in its ITB table loses its centring, is not found, or becomes a cubic group,
-    and MAUD still writes a result (MQ-73). Both are verified over all 564 canonical settings (devkit probe
-    ``maud-space-group-sweep``).
+    and MAUD still writes a result (MQ-73). Both were verified over all 564 canonical settings (MPD-42).
     """
     if name == "C 2 2 2":
         return ("MAUD reads 'C 2 2 2' as a cubic space group, without a message, in every spelling: transform "

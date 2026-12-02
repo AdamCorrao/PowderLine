@@ -654,7 +654,7 @@ def point_group_uij_ties(space_group: str) -> Ties:
     the crystal system and setting only (triclinic: none; monoclinic b unique: U12 = U23 = 0; ...;
     hexagonal axes: U22 = U11, U12 = U11/2, U13 = U23 = 0; cubic: isotropic). An engine that applies
     one unrotated anisotropic factor to every symmetry copy of a site computes a tensor correctly
-    exactly when it satisfies these ties (MAUD, MPD-41; devkit probe ``maud-adp-invariance``).
+    exactly when it satisfies these ties (MAUD: MPD-41, MQ-71).
     """
     rots = [R for R, _t in _expanded_ops(resolve_space_group(space_group, explicit_setting=True))]
     return _tie_groups(_orthogonal_projector(_adp_projector(rots)), _UIJ_NAMES)

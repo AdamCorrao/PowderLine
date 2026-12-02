@@ -22,7 +22,7 @@ pytestmark = pytest.mark.maud_gen
 
 ROOT = Path(__file__).resolve().parents[1]
 LAB6 = ROOT / "tests" / "data" / "maud" / "native" / "lab6_rietveld.json"
-#: Private ids that must never reach a user (devkit AGENTS.md section 6).
+#: Private ids that must never reach a user (A187; the MAUD plan's ids, MPD-36).
 PRIVATE = re.compile(r"\b(MQ|MPD|MDQ|MPO|MPL|MR|MD|MG)-?\d|\bMP\d|_dev/|\bA\d{2,3}\b|\bP-\d")
 
 
@@ -263,7 +263,7 @@ def test_an_invariant_tensor_is_accepted():
 
 
 def test_a_site_allowed_tensor_that_is_not_invariant_is_refused_naming_the_conditions():
-    """Must fail: rutile O 4f allows U12 (m.mm), MAUD computes it wrongly (probe case T_N)."""
+    """Must fail: rutile O 4f allows U12 (m.mm), MAUD computes it wrongly (MQ-71's rutile case)."""
     sg, cell = RUTILE
     errors = _errors(_with_phase(_phase(sg, cell, {
         "O": _uaniso((0.3048, 0.3048, 0), (0.009, 0.009, 0.006, -0.004, 0, 0))})))
@@ -273,7 +273,7 @@ def test_a_site_allowed_tensor_that_is_not_invariant_is_refused_naming_the_condi
 
 
 def test_hexagonal_condition_is_r_u_rt_not_its_transpose():
-    """Must fail: on P -3 a tensor with U12 = -U11/2 passes the transposed test but not MAUD (probe case W_T)."""
+    """Must fail: on P -3 a tensor with U12 = -U11/2 passes the transposed test but not MAUD (MQ-71's P -3 case)."""
     cell = (5.0, 5.0, 6.0, 90.0, 90.0, 120.0)
     good = _with_phase(_phase("P -3", cell, {"Fe": _uaniso((0.11, 0.23, 0.37), (0.012, 0.012, 0.008, 0.006, 0, 0),
                                                            element="Fe")}))
@@ -396,7 +396,7 @@ def test_xraylib_grid_follows_mauds_own_rounding():
     (0.124046, 100.0, False),     # 99.9502 keV: MAUD's rounding puts it past the grid
     (0.12, 100.0, False),         # 103.3 keV: past the grid
     (0.12, 110.0, True),
-    (0.1665, 50.0, False),        # the probe's silent case: max 50 at 74.47 keV
+    (0.1665, 50.0, False),        # MQ-89's silent case: max 50 at 74.47 keV
     (14.0, 100.0, False),         # 0.886 keV: below the grid
 ])
 def test_xraylib_lines_must_lie_on_the_grid(wavelength, max_energy, ok):

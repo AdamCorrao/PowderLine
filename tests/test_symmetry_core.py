@@ -423,7 +423,7 @@ def test_monoclinic_unique_axis_failure_raises_symmetry_error():
     ("F m -3 m", {("U11", "U22", "U33"): ((1, 1, 1), (0, 0, 0))}, ("U12", "U13", "U23")),
 ])
 def test_point_group_uij_ties(space_group, expected_groups, expected_fixed):
-    """The conditions of probe maud-adp-invariance's table, one setting per row."""
+    """The conditions of MPD-41 (MQ-71), one setting per crystal system or setting."""
     assert _ties(sym.point_group_uij_ties(space_group)) == (expected_groups, expected_fixed)
 
 
