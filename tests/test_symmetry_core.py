@@ -403,3 +403,61 @@ def test_monoclinic_unique_axis_failure_raises_symmetry_error():
     from powderline import symmetry as sym
     with pytest.raises(SymmetryError, match="monoclinic unique axis"):
         sym._monoclinic_unique_axis([(np.eye(3), np.zeros(3))])
+
+
+# --- point_group_uij_ties (MAUD's Uaniso rule, MPD-41/MPD-57) ----------------
+
+
+@pytest.mark.parametrize("space_group, expected_groups, expected_fixed", [
+    ("P -1", {(n,): ((1,), (0,)) for n in ("U11", "U22", "U33", "U12", "U13", "U23")}, ()),
+    ("P 1 21/c 1", {("U11",): ((1,), (0,)), ("U22",): ((1,), (0,)), ("U33",): ((1,), (0,)),
+                    ("U13",): ((1,), (0,))}, ("U12", "U23")),
+    ("P 1 1 21/b", {("U11",): ((1,), (0,)), ("U22",): ((1,), (0,)), ("U33",): ((1,), (0,)),
+                    ("U12",): ((1,), (0,))}, ("U13", "U23")),
+    ("P n m a", {("U11",): ((1,), (0,)), ("U22",): ((1,), (0,)), ("U33",): ((1,), (0,))}, ("U12", "U13", "U23")),
+    ("P 42/m n m", {("U11", "U22"): ((1, 1), (0, 0)), ("U33",): ((1,), (0,))}, ("U12", "U13", "U23")),
+    ("P 63/m m c", {("U11", "U22", "U12"): ((1, 1, Fraction(1, 2)), (0, 0, 0)), ("U33",): ((1,), (0,))},
+     ("U13", "U23")),
+    ("R -3 m:R", {("U11", "U22", "U33"): ((1, 1, 1), (0, 0, 0)), ("U12", "U13", "U23"): ((1, 1, 1), (0, 0, 0))},
+     ()),
+    ("F m -3 m", {("U11", "U22", "U33"): ((1, 1, 1), (0, 0, 0))}, ("U12", "U13", "U23")),
+])
+def test_point_group_uij_ties(space_group, expected_groups, expected_fixed):
+    """The conditions of probe maud-adp-invariance's table, one setting per row."""
+    assert _ties(sym.point_group_uij_ties(space_group)) == (expected_groups, expected_fixed)
+
+
+def test_point_group_uij_ties_every_setting_invariant_and_complete():
+    """All 564 canonical settings: every basis tensor of the ties satisfies R U* R^T = U* for every rotation (on a
+    cell of the group's own metric), and the ties' dimension equals that of the invariant subspace found
+    independently (numpy null space); at a site whose stabilizer is the whole point group (the origin of
+    P m -3 m) they equal coupling_groups."""
+    from pathlib import Path
+
+    names = [s for s in (Path(__file__).parent / "data" / "canonical_space_groups.txt").read_text(
+        encoding="utf-8").splitlines() if s and not s.startswith("#")]
+    assert len(names) == 564
+    idx = {(0, 0): 0, (1, 1): 1, (2, 2): 2, (0, 1): 3, (1, 0): 3, (0, 2): 4, (2, 0): 4, (1, 2): 5, (2, 1): 5}
+    for name in names:
+        ties = sym.point_group_uij_ties(name)
+        rots = [np.array(op.rot, dtype=float) / op.DEN for op in gemmi.SpaceGroup(name).operations().sym_ops]
+        # the linear map U(6) -> R U R^T - U for every rotation, stacked; its null space is the invariant set
+        rows = []
+        for R in rots:
+            for i in range(3):
+                for j in range(i, 3):
+                    row = np.zeros(6)
+                    for k in range(3):
+                        for m in range(3):
+                            row[idx[(k, m)]] += R[i, k] * R[j, m]
+                    row[idx[(i, j)]] -= 1.0
+                    rows.append(row)
+        a = np.array(rows)
+        null_dim = 6 - np.linalg.matrix_rank(a, tol=1e-9)
+        assert len(ties.groups) == null_dim, name
+        for g in ties.groups:
+            u = np.zeros(6)
+            for member, k in zip(g.members, g.coefficients):
+                u[sym._UIJ_NAMES.index(member)] = float(k)
+            assert np.max(np.abs(a @ u)) < 1e-12, (name, g.members)
+    assert sym.point_group_uij_ties("P m -3 m") == coupling_groups("P m -3 m", (0.0, 0.0, 0.0)).uij

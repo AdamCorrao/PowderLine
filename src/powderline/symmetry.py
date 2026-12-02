@@ -645,6 +645,21 @@ def coupling_groups(space_group: str, xyz) -> SiteTies:
     )
 
 
+def point_group_uij_ties(space_group: str) -> Ties:
+    """Uij tie groups of a tensor that **every** rotation of ``space_group`` leaves unchanged.
+
+    The same construction as :func:`coupling_groups`' Uij groups (the orthogonal projector onto the
+    allowed subspace, grouped by connectivity), applied to all rotations of the group instead of a
+    site's stabilizer: ``R U* R^T = U*`` for every rotation R (``U* = N U N``). The groups depend on
+    the crystal system and setting only (triclinic: none; monoclinic b unique: U12 = U23 = 0; ...;
+    hexagonal axes: U22 = U11, U12 = U11/2, U13 = U23 = 0; cubic: isotropic). An engine that applies
+    one unrotated anisotropic factor to every symmetry copy of a site computes a tensor correctly
+    exactly when it satisfies these ties (MAUD, MPD-41; devkit probe ``maud-adp-invariance``).
+    """
+    rots = [R for R, _t in _expanded_ops(resolve_space_group(space_group, explicit_setting=True))]
+    return _tie_groups(_orthogonal_projector(_adp_projector(rots)), _UIJ_NAMES)
+
+
 def orbit(space_group: str, xyz) -> list[tuple[float, float, float]]:
     """The positions equivalent to ``xyz`` in the conventional cell, in gemmi's operation order.
 
