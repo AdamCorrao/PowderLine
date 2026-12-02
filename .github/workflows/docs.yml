@@ -36,6 +36,9 @@ jobs:
       - uses: prefix-dev/setup-pixi@v0.9.4
         with:
           pixi-version: v0.83.0
+          # The docs build runs in the dev env, which contains MAUD: no environment containing MAUD is cached
+          # (MAUD's licence leaves the redistribution of its binaries to its author; ci.yaml's header).
+          cache: false
 
       # set up pages
       - name: Setup Pages

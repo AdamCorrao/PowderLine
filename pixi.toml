@@ -34,6 +34,7 @@ preview = ["pixi-build"]
 #                                              (tests/conftest.py)
 #   pixi run -e gsasii test-gsasii             GSAS-II suite incl. the slow regressions
 #   pixi run -e easydiffraction test-easydiffraction
+#   pixi run -e maud test-maud                 maud_gen + maud (MAUD runs need Java and MAUD)
 #   pixi run test-topas                        topas_gen + topas_exec; topas_exec runs tc.exe
 #                                              (the TOPAS machine: set POWDERLINE_TOPAS_DIR and
 #                                              POWDERLINE_TOPAS_VERSION), else it skips
@@ -183,6 +184,11 @@ python = "3.13.*"
 # built from source with OpenJDK 21 at install (packages/maud-preferences/)
 # into share/powderline/powderline-maud-preferences.jar.
 powderline-maud-preferences = { path = "packages/maud-preferences" }
+
+[feature.maud.tasks]
+# The MAUD suite: the engine-free maud_gen tests and the maud tests, which read
+# the env's MAUD. `pixi run -e maud test-maud`.
+test-maud = { cmd = 'pytest -m "maud_gen or maud"', env = { PYTHONPATH = "$PIXI_PROJECT_ROOT/src" } }
 
 # ---------------------------------------------------------------------------
 # dev: docs/test tooling on top of every engine.

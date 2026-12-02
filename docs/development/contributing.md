@@ -42,6 +42,7 @@ The pixi task `kicker` runs the same command. Every option is on
 | `pixi run test` | The engine-free suites (`core`, `topas_gen`, `maud_gen`), with a guard that fails on any engine import | any environment |
 | `pixi run -e gsasii test-gsasii` | The GSAS-II suite, slow regressions included | `gsasii` |
 | `pixi run -e easydiffraction test-easydiffraction` | The easydiffraction suite (about 18 minutes) | `easydiffraction` |
+| `pixi run -e maud test-maud` | The MAUD suite: the engine-free `maud_gen` tests and the `maud` tests, which read MAUD in the env | `maud` |
 | `pixi run test-topas` | TOPAS input generation, and `tc.exe` runs where TOPAS is installed | any; runs TOPAS only on its machine |
 | `pixi run test-all` | Every suite | `dev` |
 
@@ -76,7 +77,8 @@ isn't.
 
 CI runs on every pull request to `NSLS2/PowderLine` and on every push to
 `main`. On Linux and Windows it runs `test`, `fields-check`, `catalog-check`,
-`figures-check`, `test-gsasii` and `test-easydiffraction`. The docs build
+`figures-check`, `test-gsasii`, `test-easydiffraction` and `test-maud`. No
+environment that contains MAUD is cached in CI. The docs build
 (`pixi run docs`) runs on Linux, for pushes to `main` and for pull requests
 from forks. `test-all`, and `test-topas` on the TOPAS machine, are run by
 hand.

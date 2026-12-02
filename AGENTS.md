@@ -80,7 +80,7 @@ Install with `pixi install --frozen -e <env>`.
 - `pixi run -e easydiffraction powderline <recipe.json>`.
 - `pixi run powderline <recipe.json> --topas-version 6 [--topas-dir DIR] [--topas-timeout S]` — without `tc.exe`: status `generated`, exit 0.
 - `pixi run powderline --doctor`. The tasks `kicker` and `doctor` run the same `main`.
-- `pixi run test` (engine-free: `core or topas_gen or maud_gen`); `pixi run -e gsasii test-gsasii`; `pixi run -e easydiffraction test-easydiffraction`; `pixi run test-topas` (runs `tc.exe` only with `POWDERLINE_TOPAS_DIR` and `POWDERLINE_TOPAS_VERSION` set); `pixi run test-all` (`dev`).
+- `pixi run test` (engine-free: `core or topas_gen or maud_gen`); `pixi run -e gsasii test-gsasii`; `pixi run -e easydiffraction test-easydiffraction`; `pixi run -e maud test-maud` (`maud_gen or maud`); `pixi run test-topas` (runs `tc.exe` only with `POWDERLINE_TOPAS_DIR` and `POWDERLINE_TOPAS_VERSION` set); `pixi run test-all` (`dev`).
 - `pixi run -e gsasii gsas-server start|status|stop|restart|logs`. `start` and `restart` run the server in the foreground until stopped; to replace a stale server, `stop` it and the next run starts a fresh one.
 - `pixi run docs` / `pixi run docs-clean` — Sphinx, `-W`, zero warnings.
 - `pixi run fields-check`, `pixi run catalog-check`, `pixi run figures-check` — generated docs are current; regenerate with the matching script without `--check`.

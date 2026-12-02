@@ -22,16 +22,20 @@ defaults:
 # Test matrix: one job per pixi environment x (linux, windows). The
 # suites are pytest marker selections (pyproject.toml) bound to pixi tasks
 # (pixi.toml): `core` runs the engine-free suites (core, topas_gen, maud_gen)
-# in the default env with the core guard on (tests/conftest.py), `gsasii`
-# and `easydiffraction` run their engine's suite in its env. Only
+# in the default env with the core guard on (tests/conftest.py), `gsasii`,
+# `easydiffraction` and `maud` run their engine's suite in its env. Only
 # `topas_exec` is absent: it needs tc.exe and stays a manual gate step on the
 # TOPAS machine. Every job is gated to the
 # upstream repository: CI runs with the PR to NSLS2/PowderLine, not on
 # forks, and each job's command is proven locally first:
-#   pixi run test · pixi run -e gsasii test-gsasii · pixi run -e easydiffraction test-easydiffraction · pixi run docs
+#   pixi run test · pixi run -e gsasii test-gsasii · pixi run -e easydiffraction test-easydiffraction ·
+#   pixi run -e maud test-maud · pixi run docs
 # setup-pixi caches .pixi/envs per lock-file hash and environment; the cache
 # is written only on pushes to main so PRs read it and the gsasii env (the
-# slow pixi-build one) is built once per lock change.
+# slow pixi-build one) is built once per lock change. No environment that
+# contains MAUD is cached (the maud job and the docs job, whose dev env has
+# MAUD): MAUD's licence leaves the redistribution of its binaries, a cache
+# included, to its author, so they are built in every run.
 
 jobs:
   core:
@@ -107,6 +111,27 @@ jobs:
       - name: easydiffraction suite
         run: pixi run -e easydiffraction test-easydiffraction
 
+  maud:
+    # MAUD suite: schema, writer and reader (maud_gen) and the tests that read or run the env's MAUD (maud).
+    if: github.repository == 'NSLS2/PowderLine'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@a0af7a228712d6121d37aba47adf55c1332c9c2e  # v0.9.4
+        with:
+          pixi-version: v0.83.0
+          environments: maud
+          cache: false  # no cache of an env that contains MAUD (see the header)
+      - name: MAUD suite
+        run: pixi run -e maud test-maud
+
   docs:
     # Build-only check that the docs still compile warning-free
     # (`pixi run docs` uses `sphinx-build -W`, so any warning fails this
@@ -125,5 +150,6 @@ jobs:
       - uses: prefix-dev/setup-pixi@a0af7a228712d6121d37aba47adf55c1332c9c2e  # v0.9.4
         with:
           pixi-version: v0.83.0
+          cache: false  # the dev env contains MAUD: not cached (see the header)
       - name: Build docs
         run: pixi run docs
