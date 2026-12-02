@@ -386,8 +386,8 @@ class Instrument(CoreModel):
 # --- background ----------------------------------------------------------------------
 
 
-class Background(CoreModel):
-    """Chebyshev background over the fit window's first and last points (A149)."""
+class Background(CoreModel):  # A149
+    """Chebyshev background over the fit window's first and last points."""
 
     chebyshev: ChebyshevBackground
 
@@ -395,9 +395,9 @@ class Background(CoreModel):
 # --- phase ------------------------------------------------------------------------------
 
 
-class EasydiffractionMarchDollase(MarchDollase[BoundedRefinableParameter]):
+class EasydiffractionMarchDollase(MarchDollase[BoundedRefinableParameter]):  # stated, never defaulted: P-48
     """easydiffraction's March-Dollase row: core's axis and ``ratio`` (``march_r`` > 0) plus the fraction of
-    randomly oriented crystallites, ``march_random_fract`` in [0, 1] -- stated, never defaulted (P-48)."""
+    randomly oriented crystallites, ``march_random_fract`` in [0, 1] -- stated, never defaulted."""
 
     march_random_fract: BoundedRefinableParameter = Field(
         description="Fraction of the sample with no preferred orientation, 0..1 (easydiffraction 'march_random_fract')")
@@ -429,11 +429,11 @@ class EasydiffractionMarchDollase(MarchDollase[BoundedRefinableParameter]):
         return self
 
 
-class EasydiffractionPhase(Phase[BoundedRefinableParameter]):
+class EasydiffractionPhase(Phase[BoundedRefinableParameter]):  # scale >= 0: A161
     """An easydiffraction phase: core's space group, cell and atoms, plus ``scale``.
 
     easydiffraction rules: a setting easydiffraction has (EB-42); values inside
-    its physical limits (EB-71); ``scale >= 0`` (A161).
+    its physical limits (EB-71); ``scale >= 0``.
     """
 
     scale: P = Field(json_schema_extra=unit_schema(UNIT_ARBITRARY), description="Phase scale factor, >= 0")

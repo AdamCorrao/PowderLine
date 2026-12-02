@@ -611,8 +611,8 @@ class StrainBroadening(CoreModel):
         return self
 
 
-class PeakBroadening(CoreModel):
-    """Sample broadening (the gsasii shape, A142); a part left out is not modelled (TOPAS adds none)."""
+class PeakBroadening(CoreModel):  # the gsasii shape: A142
+    """Sample broadening (the gsasii shape); a part left out is not modelled (TOPAS adds none)."""
 
     size_broadening: Optional[SizeBroadening] = Field(default=None, json_schema_extra=absent_not_null_schema())
     strain_broadening: Optional[StrainBroadening] = Field(default=None, json_schema_extra=absent_not_null_schema())
@@ -630,12 +630,12 @@ class PeakBroadening(CoreModel):
         return self
 
 
-class TopasPhase(Phase[BoundedRefinableParameter]):
+class TopasPhase(Phase[BoundedRefinableParameter]):  # the default limits: A138
     """A topas phase: core's space group, cell and atoms, plus ``scale`` and ``peak_broadening``.
 
     TOPAS rules: a setting TOPAS reads as itself (EB-43); refined cell, ``Uiso``
     (as beq) and ``scale`` starts within TOPAS's fixed default limits where no
-    bound is stated (A138).
+    bound is stated.
     """
 
     scale: P = Field(json_schema_extra=unit_schema(UNIT_ARBITRARY), description="Phase scale factor (TOPAS magnitude), > 0")
@@ -867,8 +867,8 @@ class RietveldPayload(_Payload):
         return found
 
 
-class SpfPayload(_Payload):
-    """``topas.spf`` payload: single peak fitting, no phases (A13.3)."""
+class SpfPayload(_Payload):  # A13.3
+    """``topas.spf`` payload: single peak fitting, no phases."""
 
     single_peaks: list[SinglePeak] = Field(min_length=1)
 

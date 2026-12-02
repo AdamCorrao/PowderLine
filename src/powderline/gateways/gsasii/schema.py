@@ -279,11 +279,11 @@ def _peak_list_problems(peaks: CoreModel, floors: dict, quirk: str) -> list[Init
     return problems
 
 
-class BackgroundPeaks(CoreModel):
-    """Background single peaks (pseudo-Voigt): all four lists, the same length (A22.8, A86).
+class BackgroundPeaks(CoreModel):  # A22.8, A86; the Gaussian variance: A89 (ids stay out of the docstring)
+    """Background single peaks (pseudo-Voigt): all four lists, the same length.
 
     ``pv_gaussian_sigma_sq`` is the Gaussian variance (centideg², GSAS-II's
-    native quantity, A89); ``pv_lorentzian_gamma`` the Lorentzian width
+    native quantity); ``pv_lorentzian_gamma`` the Lorentzian width
     (centideg). Each position lies inside the fit window (checked by the
     payload).
     """
@@ -306,13 +306,13 @@ def _no_background() -> ChebyshevBackground:
     return ChebyshevBackground(num_coefficients=1, coefficients=[0.0], refine_flag=False)
 
 
-class Background(CoreModel):
+class Background(CoreModel):  # the default: A119; the coefficients: A22.7
     """Background: a Chebyshev polynomial (GSAS-II ``chebyschev-1``) and optional single peaks.
 
     Left out, ``chebyshev`` is one fixed term 0.0 (no background), replacing
-    GSAS-II's own constant 1.0 (EB-36, A119). Coefficients are GSAS-II's: the
+    GSAS-II's own constant 1.0 (EB-36). Coefficients are GSAS-II's: the
     polynomial is in a scaled 2theta variable and coefficient *i* multiplies
-    the Chebyshev polynomial of order *i* (A22.7).
+    the Chebyshev polynomial of order *i*.
     """
 
     chebyshev: ChebyshevBackground = Field(
@@ -335,11 +335,11 @@ class Background(CoreModel):
 PEAK_LIST_FLOORS = {"pv_gaussian_sigma_sq": 0.001, "pv_lorentzian_gamma": 0.001}
 
 
-class SinglePeaks(CoreModel):
+class SinglePeaks(CoreModel):  # the floor: A90
     """Peak List peaks for single peak fitting: all four lists, the same length.
 
     Widths as for background peaks (σ² in centideg², γ in centideg), each at
-    least GSAS-II's floor 0.001 (A90).
+    least GSAS-II's floor 0.001.
     """
 
     positions: list[RefinableParameter] = Field(min_length=1, json_schema_extra=unit_schema(UNIT_DEG_2THETA))
@@ -399,8 +399,8 @@ def _default_strain() -> StrainBroadening:
                             LG_eta=[DEFAULT_LG_ETA, False])
 
 
-class PeakBroadening(CoreModel):
-    """Sample broadening. Each part left out is 10 um / 0 microstrain, isotropic, fixed, with a warning (A107)."""
+class PeakBroadening(CoreModel):  # the defaults: A107
+    """Sample broadening. Each part left out is 10 um / 0 microstrain, isotropic, fixed, with a warning."""
 
     size_broadening: SizeBroadening = Field(default_factory=_default_size)
     strain_broadening: StrainBroadening = Field(default_factory=_default_strain)
@@ -412,12 +412,12 @@ class PeakBroadening(CoreModel):
         return tuple(n for n in ("size_broadening", "strain_broadening") if n not in self.model_fields_set)
 
 
-class GsasiiPhase(Phase[RefinableParameter]):
+class GsasiiPhase(Phase[RefinableParameter]):  # the phase name: A100; cell groups: A95
     """A gsasii phase: core's space group, cell and atoms, plus ``scale`` and ``peak_broadening``.
 
-    The phase name is the key in ``payload.phases`` (A100). GSAS-II-specific
+    The phase name is the key in ``payload.phases``. GSAS-II-specific
     rules: the space group must be a setting GSAS-II reads as itself (EB-03,
-    EB-41), and a refined cell must refine whole GSAS-II cell groups (A95).
+    EB-41), and a refined cell must refine whole GSAS-II cell groups.
     """
 
     scale: RefinableParameter = Field(json_schema_extra=unit_schema(UNIT_ARBITRARY),
@@ -603,7 +603,7 @@ class RietveldPayload(_Payload):
 PROFILE_TERMS = ("U", "V", "W", "X", "Y", "Z")
 
 
-class SpfPayload(_Payload):
+class SpfPayload(_Payload):  # the refine-flag rule: A127
     """``gsasii.spf`` payload: single peak fitting, no phases.
 
     The peak widths come either from the instrument profile
@@ -611,7 +611,7 @@ class SpfPayload(_Payload):
     sigma^2/gamma are not used and may not be refined) or from each peak
     (``false``: the peaks' widths may be refined, the profile terms have no
     effect and may not be refined). GSAS-II silently ignores a refine flag on
-    the side not in use (A127, EB-53), so such a flag is an error.
+    the side not in use (EB-53), so such a flag is an error.
     """
 
     single_peaks: SinglePeaks
