@@ -9,10 +9,13 @@ pytestmark = pytest.mark.core
 def test_report_lists_every_registered_gateway_with_its_requirement():
     rep = doctor.report()
     names = {g["name"] for g in rep["gateways"]}
-    assert {"gsasii", "topas", "easydiffraction"} <= names
+    assert {"gsasii", "topas", "easydiffraction", "maud"} <= names
     by = {g["name"]: g for g in rep["gateways"]}
     assert by["gsasii"]["engine_version_spec"] == "==5.7.9" and "gsasii.spf" in by["gsasii"]["workflows"]
     assert by["topas"]["engine_status"].startswith(("declared only", "no installed version declared"))
+    assert by["maud"]["engine_version_spec"] == "==3.09"
+    assert by["maud"]["engine_status"].startswith(("not installed in this environment", "installed in this environment",
+                                                   "declared (maud.dir)"))
     for g in rep["gateways"]:
         assert g["engine_status"] != "unknown"
         if g["engine_installed"] is not None and "satisfies" in g["engine_status"]:

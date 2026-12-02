@@ -1,9 +1,10 @@
 """The installed engines satisfy their gateway's ENGINE_VERSION_SPEC (A41, A44).
 
-The two runtime counterparts of the manifest-pin tests in ``test_gateways.py``
-(re/09 split): each needs its engine importable, so each carries its own suite
-marker and skips where the engine is absent. ``pixi run -e gsasii test-gsasii``
-and ``pixi run -e easydiffraction test-easydiffraction`` run them.
+The runtime counterparts of the manifest-pin tests in ``test_gateways.py``
+(re/09 split): each needs its engine installed, so each carries its own suite
+marker and skips where the engine is absent. ``pixi run -e gsasii test-gsasii``,
+``pixi run -e easydiffraction test-easydiffraction`` and ``pixi run -e maud test-maud``
+run them.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from packaging.specifiers import SpecifierSet
 
 from powderline.gateways.easydiffraction import gateway as easydiff_gateway
 from powderline.gateways.gsasii import gateway as gsasii_gateway
+from powderline.gateways.maud import gateway as maud_gateway
 
 
 @pytest.mark.gsasii
@@ -45,3 +47,15 @@ def test_easydiff_installed_version_satisfies_spec():
     assert version == package_version("easydiffraction")
     spec = SpecifierSet(easydiff_gateway.ENGINE_VERSION_SPEC)
     assert version in spec
+
+
+@pytest.mark.maud
+@pytest.mark.skipif(not (maud_gateway.env_maud_lib() / "Maud.jar").is_file(), reason="MAUD not installed")
+def test_maud_installed_jar_is_the_pinned_build():
+    """The env's Maud.jar is MAUD 3.09 (an exact string, MPD-38) with the class digest recorded for it (MPD-05)."""
+    from powderline.gateways.maud.identity import jar_identity
+
+    info = jar_identity(maud_gateway.env_maud_lib())
+    assert info["version"] == maud_gateway.ENGINE_VERSION == "3.09"
+    assert info["class_digest"] == maud_gateway.CLASS_DIGEST and info["classes"] == 2931
+    assert maud_gateway.doctor_status()["problem"] is None

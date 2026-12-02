@@ -1,4 +1,4 @@
-"""Tests for the three built-in gateways: schema layer, version checking, import-block guarantee.
+"""Tests for the built-in gateways (gsasii, topas, easydiffraction, maud): schema layer, version checking, import-block guarantee.
 
 Coverage:
 - ENGINE_VERSION_SPEC consistency across all gateways
@@ -29,6 +29,8 @@ from powderline.gateways.topas import gateway as topas_gateway
 from powderline.gateways.topas import schema as topas_schema
 from powderline.gateways.easydiffraction import gateway as easydiff_gateway
 from powderline.gateways.easydiffraction import schema as easydiff_schema
+from powderline.gateways.maud import gateway as maud_gateway
+from powderline.gateways.maud import schema as maud_schema
 from powderline.schema_core import CoreRecipe
 from subprocess_utils import run_subprocess_utf8
 
@@ -39,6 +41,7 @@ EXAMPLES = REPO / "examples"
 LAB6 = EXAMPLES / "example_LaB6" / "input.json"  # gsasii.rietveld
 TOPAS_LAB6 = REPO / "tests" / "data" / "topas" / "native" / "lab6_rietveld.json"  # topas.rietveld
 EASY_LAB6 = REPO / "tests" / "data" / "easydiffraction" / "native" / "lab6_crysfml_tch.json"  # easydiffraction.rietveld
+MAUD_LAB6 = REPO / "tests" / "data" / "maud" / "native" / "lab6_rietveld.json"  # maud.rietveld
 
 
 def _load(path):
@@ -55,6 +58,7 @@ NATIVE_CASES = [
     pytest.param(gsasii_gateway, LAB6, gsasii_schema.GsasiiRietveldRecipe, id="gsasii"),
     pytest.param(topas_gateway, TOPAS_LAB6, topas_schema.TopasRietveldRecipe, id="topas"),
     pytest.param(easydiff_gateway, EASY_LAB6, easydiff_schema.EasydiffractionRietveldRecipe, id="easydiffraction"),
+    pytest.param(maud_gateway, MAUD_LAB6, maud_schema.MaudRietveldRecipe, id="maud"),
 ]
 
 
@@ -79,6 +83,7 @@ def isolated_registry():
         (gsasii_gateway, "==5.7.9"),
         (topas_gateway, "==6"),  # the native declaration (A143, A144); the 0.26.0 path's >=7,<8 went with it (A146)
         (easydiff_gateway, "==0.21.1"),
+        (maud_gateway, "==3.09"),  # published form only: MAUD versions are compared as exact strings (MPD-38)
     ],
 )
 def test_engine_version_spec_parses_and_matches_capabilities(gateway_module, expected_spec):
@@ -92,7 +97,7 @@ def test_engine_version_spec_parses_and_matches_capabilities(gateway_module, exp
 
 @pytest.mark.parametrize(
     "gateway_module",
-    [gsasii_gateway, topas_gateway, easydiff_gateway],
+    [gsasii_gateway, topas_gateway, easydiff_gateway, maud_gateway],
 )
 def test_get_gateway_returns_gateway_with_correct_name(gateway_module):
     """Each gateway module's get_gateway() returns a Gateway whose name == NAME."""
@@ -128,6 +133,8 @@ def test_validate_recipe_model_is_idempotent(gateway_module, path, model_type):
         (gsasii_gateway, {}),
         (topas_gateway, {}),
         (easydiff_gateway, {}),
+        (maud_gateway, {"schema_name": "maud.rietveld"}),
+        (maud_gateway, {}),
     ],
 )
 def test_validate_invalid_recipe_raises(gateway_module, invalid_recipe):
@@ -136,8 +143,8 @@ def test_validate_invalid_recipe_raises(gateway_module, invalid_recipe):
         gateway_module.validate(invalid_recipe)
 
 
-@pytest.mark.parametrize("gateway_module", [gsasii_gateway, topas_gateway, easydiff_gateway],
-                         ids=["gsasii", "topas", "easydiffraction"])
+@pytest.mark.parametrize("gateway_module", [gsasii_gateway, topas_gateway, easydiff_gateway, maud_gateway],
+                         ids=["gsasii", "topas", "easydiffraction", "maud"])
 def test_validate_foreign_schema_name_is_reported_at_schema_name(gateway_module):
     """A gateway given another engine's (or an unknown) schema_name reports it at schema_name (A133)."""
     with pytest.raises(ValidationError) as exc:
@@ -172,11 +179,28 @@ def test_pixi_env_names_match_gateway_constants():
     """The env a gateway names in EngineNotAvailableError exists in pixi.toml, and GSAS-II lives only there."""
     manifest = _pixi_manifest()
     envs = manifest["environments"]
-    for gateway in (gsasii_gateway, easydiff_gateway):
+    for gateway in (gsasii_gateway, easydiff_gateway, maud_gateway):
         assert gateway.ENV in envs, f"{gateway.NAME}: pixi env {gateway.ENV!r} not in pixi.toml"
         assert gateway.INSTALL_COMMAND == f"pixi install --frozen -e {gateway.ENV}"
     assert "GSAS-II" not in manifest["dependencies"], "the default env must stay engine-free (A31)"
     assert "GSAS-II" in manifest["feature"][gsasii_gateway.ENV]["dependencies"]
+    assert "maud" not in manifest["dependencies"], "the default env must stay engine-free (A31)"
+    assert "maud" in manifest["feature"][maud_gateway.ENV]["dependencies"]
+
+
+def test_maud_lock_records_match_the_manifest_pin_and_the_gateway_version():
+    """Every MAUD source record in pixi.lock is the pixi.toml rev, at the version the gateway is written for (MR-09)."""
+    import re
+
+    rev = _pixi_manifest()["feature"]["maud"]["dependencies"]["maud"]["rev"]
+    lock = (REPO / "pixi.lock").read_text(encoding="utf-8")
+    records = re.findall(r"^- conda_source: maud\[\w+\] @ (\S+)\n  version: '([^']+)'", lock, re.M)
+    assert records, "no MAUD source record in pixi.lock"
+    for source, version in records:
+        assert source.endswith(f"?rev={rev}#{rev}"), source
+        assert version == maud_gateway.ENGINE_VERSION, version  # an exact string: '3.09' is not '3.9'
+    referenced = set(re.findall(r"conda_source: maud\[\w+\] @ (\S+)", lock))
+    assert {s for s, _v in records} == referenced
 
 
 # The runtime counterpart (GSASII.__version__ in ENGINE_VERSION_SPEC) is
@@ -414,6 +438,7 @@ def test_import_block_schema_layer_and_validate():
     recipe_path = str(LAB6)
     easydiff_recipe_path = str(EASY_LAB6)
     topas_native_path = str(TOPAS_LAB6)
+    maud_recipe_path = str(MAUD_LAB6)
     script = f"""
 import sys, importlib.abc, json
 from pathlib import Path
@@ -444,6 +469,8 @@ import powderline.gateways.topas.schema
 import powderline.gateways.topas.native_writer
 import powderline.gateways.topas.native_run
 import powderline.gateways.easydiffraction.gateway
+import powderline.gateways.maud.gateway
+import powderline.gateways.maud.schema
 from powderline import registry
 
 # The core phase block and its symmetry rules run engine-free (re/03b)
@@ -489,6 +516,7 @@ recipes = {{
     "topas": (json.loads(Path(r'{topas_native_path}').read_text(encoding="utf-8")), "TopasRietveldRecipe"),
     "easydiffraction": (json.loads(Path(r'{easydiff_recipe_path}').read_text(encoding="utf-8")),
                         "EasydiffractionRietveldRecipe"),
+    "maud": (json.loads(Path(r'{maud_recipe_path}').read_text(encoding="utf-8")), "MaudRietveldRecipe"),
 }}
 
 # The schema-only consumer path, through the registry (entry points)
@@ -528,11 +556,14 @@ import powderline.gateways.topas.native_run
 import powderline.gateways.easydiffraction
 import powderline.gateways.easydiffraction.gateway
 import powderline.gateways.easydiffraction.native_run
+import powderline.gateways.maud
+import powderline.gateways.maud.gateway
 allowed = {
     "powderline.gateways.topas": {"schema", "native_writer", "native_run", "peak_list", "runner", "gateway",
                                   "scattering"},
     "powderline.gateways.easydiffraction": {"schema", "native_builder", "native_run", "space_group_support",
                                             "space_group_table", "gateway", "scattering"},
+    "powderline.gateways.maud": {"schema", "gateway", "identity", "scattering"},
 }
 for pkg, names in allowed.items():
     loaded = {m[len(pkg) + 1:] for m in sys.modules if m.startswith(pkg + ".")}
@@ -584,8 +615,8 @@ except EngineNotAvailableError as e:
 # --- Uniform validate() contract (A59) ---
 
 
-@pytest.mark.parametrize("gateway_module", [gsasii_gateway, topas_gateway, easydiff_gateway],
-                         ids=["gsasii", "topas", "easydiffraction"])
+@pytest.mark.parametrize("gateway_module", [gsasii_gateway, topas_gateway, easydiff_gateway, maud_gateway],
+                         ids=["gsasii", "topas", "easydiffraction", "maud"])
 def test_validate_signature_is_uniform(gateway_module):
     import inspect
 
