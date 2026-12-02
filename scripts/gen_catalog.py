@@ -66,7 +66,8 @@ ID_RE = re.compile(r"\b(EB|KI)-(\d+)\b")
 
 # --- vocabularies --------------------------------------------------------------------------------
 
-ENGINES = {"gsasii": "GSAS-II", "topas": "TOPAS", "easydiffraction": "easydiffraction", "all": "all engines"}
+ENGINES = {"gsasii": "GSAS-II", "topas": "TOPAS", "easydiffraction": "easydiffraction", "maud": "MAUD",
+           "all": "all engines"}
 #: Topic -> heading (sentence case), in rendering order.
 TOPICS = {
     "space-groups": "Space groups",
