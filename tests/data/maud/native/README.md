@@ -15,7 +15,8 @@ values are worked out as below.
 
 - **Data.** `lab6_rietveld`: the example's 4096 points as they are.
   `lab6_corrections`: every second point (2048, from index 0); `ties_multiphase`:
-  every fourth point (1024, from index 0), to keep the recorded output small.
+  every fourth point (1024, from index 0), to keep the fixtures and the MAUD
+  runs of the tests small.
   The weights are the example's.
 - **Structure.** LaB6 from the example: `P m -3 m`, a = 4.15682 Å, La at
   (0, 0, 0) with Uiso 0.00858 Å², B at (½, ½, 0.2021) with Uiso 0.009 Å². In
@@ -62,3 +63,10 @@ fit window, and its "off" forms equal their explicit equivalents.
 regenerate with `python tests/test_maud_writer.py --regenerate` only as a
 deliberate change, and check the new form against MAUD again.
 
+## No MAUD output here
+
+Nothing MAUD produced is committed: no output `.par`, `fit.cif` or console
+text. The tests that read MAUD's output (`tests/test_maud_output.py`,
+marker `maud`) run MAUD from the `maud` environment on `lab6_corrections`
+(5 iterations) and `ties_multiphase` (compute only) each time, about 3 s
+together; the reader's engine-free tests use text they write themselves.
