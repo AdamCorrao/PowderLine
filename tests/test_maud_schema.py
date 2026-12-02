@@ -1,0 +1,455 @@
+"""The ``maud.rietveld`` schema (MPD-62, MPD-63): fields, defaults, refusals (each at its field) and warnings.
+
+Engine-free (marker ``maud_gen``): no Java, no MAUD. The recipe is the native LaB6 fixture
+(``tests/data/maud/native/lab6_rietveld.json``), varied per test.
+"""
+from __future__ import annotations
+
+import copy
+import functools
+import json
+import re
+from pathlib import Path
+
+import gemmi
+import pytest
+from pydantic import ValidationError
+
+from powderline.gateways.maud import schema
+from powderline.schema_core import collect_warnings
+
+pytestmark = pytest.mark.maud_gen
+
+ROOT = Path(__file__).resolve().parents[1]
+LAB6 = ROOT / "tests" / "data" / "maud" / "native" / "lab6_rietveld.json"
+#: Private ids that must never reach a user (devkit AGENTS.md section 6).
+PRIVATE = re.compile(r"\b(MQ|MPD|MDQ|MPO|MPL|MR|MD|MG)-?\d|\bMP\d|_dev/|\bA\d{2,3}\b|\bP-\d")
+
+
+@functools.lru_cache(maxsize=1)
+def _lab6_text() -> str:
+    return LAB6.read_text(encoding="utf-8")
+
+
+def _recipe() -> dict:
+    return json.loads(_lab6_text())
+
+
+def _payload(r: dict) -> dict:
+    return r["payload"]
+
+
+def _errors(recipe) -> list[tuple[tuple, str, str]]:
+    with pytest.raises(ValidationError) as info:
+        schema.validate_recipe(recipe)
+    return [(tuple(e["loc"]), e["type"], e["msg"]) for e in info.value.errors()]
+
+
+def _at(errors, *loc) -> list[tuple[str, str]]:
+    """The (type, message) of the errors whose location ends with ``loc``."""
+    return [(t, m) for where, t, m in errors if where[-len(loc):] == loc]
+
+
+def _phase(space_group, cell, atoms, **extra) -> dict:
+    a, b, c, al, be, ga = cell
+    phase = {"space_group": space_group,
+             "unit_cell": {k: [v, False] for k, v in zip(("a", "b", "c", "alpha", "beta", "gamma"),
+                                                          (a, b, c, al, be, ga))},
+             "atoms": atoms, "volume_fraction": [1.0, False],
+             "size_strain": {"model": "isotropic", "crystallite_size": [1000.0, False],
+                             "rms_microstrain": [0.0, False]}}
+    phase.update(extra)
+    return phase
+
+
+def _uaniso(xyz, u, flags=(False,) * 6, element="O"):
+    return {"element": element, "x": [xyz[0], False], "y": [xyz[1], False], "z": [xyz[2], False],
+            "occupancy": [1.0, False], "ADP": "Uaniso",
+            "Uaniso": {k: [v, f] for k, v, f in zip(("U11", "U22", "U33", "U12", "U13", "U23"), u, flags)}}
+
+
+def _with_phase(phase: dict, name="P1") -> dict:
+    r = _recipe()
+    _payload(r)["phases"] = {name: phase}
+    return r
+
+
+# --- the fixture, defaults, round trip -------------------------------------------------
+
+
+def test_lab6_validates_with_maud_defaults_for_the_controls():
+    model = schema.validate_recipe(_recipe())
+    rc = model.payload.refinement_controls
+    assert (rc.iterations, rc.marquardt_lambda, rc.derivative_step, rc.double_derivative, rc.precision,
+            rc.peak_cutoff, rc.minimized_quantity) == (10, 0.01, 0.0005, False, 1e-8, 30.0, "WgtSS")
+    assert (rc.use_modified_intensity_for_statistics, rc.use_xraylib, rc.xraylib_max_energy_kev,
+            rc.miller_index_max) == (True, False, 100.0, 100)
+    phase = model.payload.phases["LaB6"]
+    assert (phase.d_spacing_min, phase.d_spacing_max) == (0.0, 5000.0)
+
+
+def test_a_dump_states_the_defaults_and_validates_as_itself():
+    model = schema.validate_recipe(_recipe())
+    dumped = model.model_dump()
+    assert dumped["payload"]["refinement_controls"]["minimized_quantity"] == "WgtSS"
+    assert "background" in dumped["payload"] and "two_theta_offset" in dumped["payload"]["instrument"]
+    assert "asymmetry" not in dumped["payload"]["instrument"]["broadening"]  # left out stays out (A96)
+    assert schema.validate_recipe(dumped).model_dump() == dumped
+
+
+def test_validate_recipe_is_idempotent_and_dispatches_on_schema_name():
+    model = schema.validate_recipe(_recipe())
+    assert schema.validate_recipe(model) is model
+    r = _recipe()
+    r["schema_name"] = "maud.spf"
+    assert _at(_errors(r), "schema_name")
+
+
+@pytest.mark.parametrize("path, value, kind", [
+    (("payload", "background"), None, "value_error"),
+    (("payload", "instrument", "two_theta_offset"), None, "value_error"),
+    (("payload", "instrument", "geometry", "type"), "Image 2D", "literal_error"),
+    (("payload", "refinement_controls", "minimized_quantity"), "Rwp-bkg", "literal_error"),
+    (("payload", "instrument", "incident_intensity"), [1.0, True, 0.0, 2.0], "value_error"),
+    (("payload", "instrument", "extra"), 1, "extra_forbidden"),
+    (("payload", "refinement_controls", "iterations"), -1, "greater_than_equal"),
+])
+def test_shape_errors_are_reported_at_the_field(path, value, kind):
+    r = _recipe()
+    node = r
+    for key in path[:-1]:
+        node = node[key]
+    node[path[-1]] = value
+    errors = _errors(r)
+    assert any(loc[:len(path)] == path and t == kind for loc, t, _m in errors), errors
+
+
+# --- limits where a quantity does not exist or MAUD changes it (A111) --------------------
+
+
+@pytest.mark.parametrize("path, value, loc_tail", [
+    (("instrument", "radiation", 0, "wavelength"), 0.0, ("radiation", 0, "wavelength")),
+    (("instrument", "radiation", 0, "weight"), -1.0, ("radiation", 0, "weight")),
+    (("instrument", "incident_intensity"), [0.0, True], ("incident_intensity",)),
+    (("instrument", "polarization", "ratio"), 1.5, ("polarization", "ratio")),
+    (("sample", "layer_thickness"), [0.0, False], ("layer_thickness",)),
+    (("phases", "LaB6", "size_strain", "crystallite_size"), [0.0, True], ("crystallite_size",)),
+    (("phases", "LaB6", "size_strain", "rms_microstrain"), [-1e-4, True], ("rms_microstrain",)),
+    (("phases", "LaB6", "volume_fraction"), [-1.0, False], ("volume_fraction",)),
+])
+def test_values_outside_what_exists_are_refused(path, value, loc_tail):
+    r = _recipe()
+    node = _payload(r)
+    for key in path[:-1]:
+        node = node[key]
+    node[path[-1]] = value
+    assert _at(_errors(r), *loc_tail)
+
+
+def test_a_background_peak_needs_a_positive_hwhm_and_a_position_in_the_window():
+    r = _recipe()
+    _payload(r)["background"]["peaks"] = [
+        {"position": [5.0, True], "area": [10.0, True], "hwhm": [0.0, True], "eta_lorentzian": [0.5, True]},
+        {"position": [20.0, True], "area": [10.0, True], "hwhm": [0.05, True], "eta_lorentzian": [1.5, True]}]
+    assert _at(_errors(r), "peaks", 0, "hwhm")
+    _payload(r)["background"]["peaks"][0]["hwhm"] = [0.05, True]  # the window is checked once the peaks are valid
+    errors = _errors(r)
+    assert [t for t, _m in _at(errors, "peaks", 1, "position")] == ["outside_fit_window"]
+    assert not _at(errors, "peaks", 1, "eta_lorentzian")  # MAUD computes eta > 1 as written (A111)
+
+
+def test_d_spacing_max_above_min():
+    r = _recipe()
+    _payload(r)["phases"]["LaB6"].update(d_spacing_min=3.0, d_spacing_max=2.0)
+    assert _at(_errors(r), "LaB6", "d_spacing_max")
+
+
+def test_march_dollase_weights():
+    r = _recipe()
+    po = {"model": "march_dollase", "hkl": [0, 0, 1], "ratio": [0.9, True], "random_weight": [0.5, True],
+          "texture_weight": [0.5, True]}
+    _payload(r)["phases"]["LaB6"]["preferred_orientation"] = po
+    assert [t for t, _m in _at(_errors(r), "preferred_orientation", "texture_weight")] == ["maud_march_dollase_weights"]
+    po.update(random_weight=[-0.5, False], texture_weight=[0.5, True])
+    assert _at(_errors(r), "preferred_orientation", "random_weight")
+    po.update(random_weight=[0.0, False], texture_weight=[0.0, False])
+    assert _at(_errors(r), "preferred_orientation", "texture_weight")
+    po.update(random_weight=[0.3, False], texture_weight=[0.7, True])
+    schema.validate_recipe(r)
+
+
+# --- MPD-30: negative intensities ---------------------------------------------------------
+
+
+def test_a_negative_intensity_in_the_window_is_refused_and_named():
+    r = _recipe()
+    data = _payload(r)["xrd_data"]
+    i = next(k for k, t in enumerate(data["tth"]) if 5.0 <= t)
+    data["Itth"][i] = -3.0
+    found = _at(_errors(r), "xrd_data", "Itth", i)
+    assert [t for t, _m in found] == ["maud_negative_intensity"]
+    assert "-3.0" in found[0][1]
+
+
+def test_a_negative_intensity_outside_the_window_or_with_weight_zero_is_allowed():
+    r = _recipe()
+    data = _payload(r)["xrd_data"]
+    outside = next(k for k, t in enumerate(data["tth"]) if t > 15.5)
+    inside = next(k for k, t in enumerate(data["tth"]) if t > 6.0)
+    data["Itth"][outside] = -3.0
+    data["Itth"][inside] = -3.0
+    data["Itth_weights"][inside] = 0.0
+    schema.validate_recipe(r)
+
+
+# --- MPD-50: Chebyshev background ------------------------------------------------------------
+
+
+def test_chebyshev_at_most_14_terms_with_an_informative_warning():
+    r = _recipe()
+    _payload(r)["background"] = {"chebyshev": {"num_coefficients": 14, "coefficients": [1.0] * 14,
+                                               "refine_flag": True}}
+    codes = [(w["code"], w["field_path"]) for w in collect_warnings(schema.validate_recipe(r))]
+    assert ("maud_chebyshev_raw_two_theta", "payload.background.chebyshev") in codes
+    _payload(r)["background"]["chebyshev"] = {"num_coefficients": 15, "coefficients": [1.0] * 15,
+                                              "refine_flag": True}
+    assert [t for t, _m in _at(_errors(r), "chebyshev", "num_coefficients")] == ["maud_chebyshev_terms"]
+
+
+def test_one_background_polynomial_and_at_least_one_part():
+    r = _recipe()
+    _payload(r)["background"]["chebyshev"] = {"num_coefficients": 2, "coefficients": [1.0, 0.0], "refine_flag": True}
+    assert [t for t, _m in _at(_errors(r), "background", "chebyshev")] == ["maud_background_polynomial"]
+    _payload(r)["background"] = {}
+    assert any("states nothing" in m for _l, _t, m in _errors(r))
+
+
+# --- MPD-42: space groups --------------------------------------------------------------------
+
+
+def test_space_groups_maud_cannot_compute_are_exactly_c222_and_the_non_itb_settings():
+    names = [s for s in (ROOT / "tests" / "data" / "canonical_space_groups.txt").read_text(
+        encoding="utf-8").splitlines() if s and not s.startswith("#")]
+    refused = {n for n in names if schema.maud_space_group_problem(n) is not None}
+    itb = {sg.xhm() for sg in gemmi.spacegroup_table_itb()}
+    assert refused == {"C 2 2 2"} | {n for n in names if n not in itb}
+    assert len(refused) == 35
+    assert schema.maud_space_group_problem("C 1 2 1") is None  # written as MAUD's own label (MP3)
+
+
+@pytest.mark.parametrize("name, hint", [("C 2 2 2", "'A 2 2 2' or 'B 2 2 2'"), ("C -1", "'P -1'"),
+                                        ("F 4/m m m", "'I 4/m m m'")])
+def test_a_refused_setting_names_the_setting_to_use(name, hint):
+    assert hint in schema.maud_space_group_problem(name)
+
+
+def test_a_refused_setting_is_a_validation_error_at_space_group():
+    r = _recipe()
+    _payload(r)["phases"]["LaB6"]["space_group"] = "C -1"
+    assert _at(_errors(r), "LaB6", "space_group")
+
+
+# --- MPD-41, MPD-57: Uaniso ----------------------------------------------------------------------
+
+RUTILE = ("P 42/m n m", (4.594, 4.594, 2.959, 90.0, 90.0, 90.0))
+MGZN2 = ("P 63/m m c", (5.221, 5.221, 8.567, 90.0, 90.0, 120.0))
+
+
+def test_an_invariant_tensor_is_accepted():
+    sg, cell = RUTILE
+    schema.validate_recipe(_with_phase(_phase(sg, cell, {
+        "Ti": _uaniso((0, 0, 0), (0.008, 0.008, 0.005, 0, 0, 0), element="Ti"),
+        "O": _uaniso((0.3048, 0.3048, 0), (0.009, 0.009, 0.006, 0, 0, 0))})))
+
+
+def test_a_site_allowed_tensor_that_is_not_invariant_is_refused_naming_the_conditions():
+    """Must fail: rutile O 4f allows U12 (m.mm), MAUD computes it wrongly (probe case T_N)."""
+    sg, cell = RUTILE
+    errors = _errors(_with_phase(_phase(sg, cell, {
+        "O": _uaniso((0.3048, 0.3048, 0), (0.009, 0.009, 0.006, -0.004, 0, 0))})))
+    found = _at(errors, "atoms", "O", "Uaniso")
+    assert [t for t, _m in found] == ["maud_uaniso_not_invariant"]
+    assert "U12 = 0" in found[0][1] and "P 42/m n m" in found[0][1]
+
+
+def test_hexagonal_condition_is_r_u_rt_not_its_transpose():
+    """Must fail: on P -3 a tensor with U12 = -U11/2 passes the transposed test but not MAUD (probe case W_T)."""
+    cell = (5.0, 5.0, 6.0, 90.0, 90.0, 120.0)
+    good = _with_phase(_phase("P -3", cell, {"Fe": _uaniso((0.11, 0.23, 0.37), (0.012, 0.012, 0.008, 0.006, 0, 0),
+                                                           element="Fe")}))
+    schema.validate_recipe(good)
+    bad = _with_phase(_phase("P -3", cell, {"Fe": _uaniso((0.11, 0.23, 0.37), (0.012, 0.012, 0.008, -0.006, 0, 0),
+                                                          element="Fe")}))
+    assert "U12 = U11/2" in _at(_errors(bad), "atoms", "Fe", "Uaniso")[0][1]
+
+
+def test_refining_a_component_the_point_group_fixes_is_refused():
+    """MPD-57: rutile O, U12 = 0 but refined: refinement would leave the accepted subspace."""
+    sg, cell = RUTILE
+    errors = _errors(_with_phase(_phase(sg, cell, {
+        "O": _uaniso((0.3048, 0.3048, 0), (0.009, 0.009, 0.006, 0, 0, 0), flags=(True, True, True, True, False, False))})))
+    found = _at(errors, "atoms", "O", "Uaniso", "U12")
+    assert [t for t, _m in found] == ["maud_uaniso_refined_group"]
+    assert "U12 must stay 0" in found[0][1]
+    assert not _at(errors, "atoms", "O", "Uaniso", "U11") and not _at(errors, "atoms", "O", "Uaniso", "U33")
+
+
+def test_refining_components_the_site_does_not_tie_is_refused():
+    """A tetragonal general position: U11 and U22 are separate site groups, one group {U11, U22} for MAUD."""
+    cell = (5.0, 5.0, 7.0, 90.0, 90.0, 90.0)
+    u = (0.01, 0.01, 0.008, 0, 0, 0)
+    errors = _errors(_with_phase(_phase("P 4/m", cell, {"O": _uaniso((0.11, 0.23, 0.37), u,
+                                                                     flags=(True, True, False, False, False, False))})))
+    found = _at(errors, "atoms", "O", "Uaniso", "U11")
+    assert found and "U11 + U22 together" in found[0][1]
+    schema.validate_recipe(_with_phase(_phase("P 4/m", cell, {"O": _uaniso((0.11, 0.23, 0.37), u,
+                                                              flags=(False, False, True, False, False, False))})))
+
+
+@pytest.mark.parametrize("atoms, refused", [
+    ({"Mg": _uaniso((1 / 3, 2 / 3, 0.0629), (0.012, 0.012, 0.010, 0.006, 0, 0), (True, True, True, True, False, False),
+                    element="Mg")}, None),
+    ({"Zn2": _uaniso((0.8305, 0.661, 0.25), (0.011, 0.011, 0.009, 0.0055, 0, 0), (True, True, False, True, False, False),
+                     element="Zn")}, ("atoms", "Zn2", "Uaniso", "U11")),
+])
+def test_hexagonal_refinement_follows_the_site(atoms, refused):
+    """MgZn2: at 4f the site ties U11 = U22 = 2 U12 like the point group (refinable); at 6h it does not."""
+    sg, cell = MGZN2
+    recipe = _with_phase(_phase(sg, cell, atoms))
+    if refused is None:
+        schema.validate_recipe(recipe)
+    else:
+        assert _at(_errors(recipe), *refused)
+
+
+# --- MPD-45: the scale carriers -------------------------------------------------------------------
+
+
+def _two_phases(i0_free, v_free):
+    r = _recipe()
+    p = _payload(r)
+    lab6 = p["phases"]["LaB6"]
+    second = copy.deepcopy(lab6)
+    p["phases"] = {"A": lab6, "B": second}
+    for (name, free), v in zip(zip(("A", "B"), v_free), (0.4, 0.6)):
+        p["phases"][name]["volume_fraction"] = [v, free]
+    p["instrument"]["incident_intensity"] = [1.0, i0_free]
+    return r
+
+
+@pytest.mark.parametrize("i0_free, v_free, loc", [
+    (True, (False, False), None),
+    (False, (True, True), None),
+    (False, (False, False), None),
+    (True, (True, True), ("instrument", "incident_intensity")),
+    (False, (True, False), ("phases", "A", "volume_fraction")),
+    (True, (False, True), ("phases", "B", "volume_fraction")),
+])
+def test_one_scale_carrier_with_several_phases(i0_free, v_free, loc):
+    r = _two_phases(i0_free, v_free)
+    if loc is None:
+        schema.validate_recipe(r)
+    else:
+        assert [t for t, _m in _at(_errors(r), *loc)] == ["maud_scale"]
+
+
+@pytest.mark.parametrize("fraction", [[0.5, False], [1.0, True]])
+def test_one_phase_has_its_fraction_fixed_at_one(fraction):
+    r = _recipe()
+    _payload(r)["phases"]["LaB6"]["volume_fraction"] = fraction
+    assert [t for t, _m in _at(_errors(r), "LaB6", "volume_fraction")] == ["maud_scale"]
+
+
+# --- scatterers, MPD-59/MPD-60: xraylib ------------------------------------------------------------
+
+
+def test_ions_from_maud_table_and_unknown_ones_refused():
+    r = _recipe()
+    _payload(r)["phases"]["LaB6"]["scattering_types"] = {"La": "La3+"}
+    schema.validate_recipe(r)
+    _payload(r)["phases"]["LaB6"]["scattering_types"] = {"B": "B3+"}
+    assert [t for t, _m in _at(_errors(r), "scattering_types", "B")] == ["scattering_type_unavailable"]
+
+
+def test_an_element_maud_lacks_is_refused():
+    r = _recipe()
+    _payload(r)["phases"]["LaB6"]["atoms"]["B"]["element"] = "Rf"
+    assert [t for t, _m in _at(_errors(r), "atoms", "B", "element")] == ["maud_element"]
+
+
+def test_ions_with_xraylib_are_refused():
+    r = _recipe()
+    _payload(r)["phases"]["LaB6"]["scattering_types"] = {"La": "La3+"}
+    _payload(r)["refinement_controls"]["use_xraylib"] = True
+    assert [t for t, _m in _at(_errors(r), "LaB6", "scattering_types")] == ["maud_xraylib_ions"]
+
+
+def test_xraylib_grid_follows_mauds_own_rounding():
+    """MAUD's index (int)((E - 1) * 10 + 0.499) against its grid size (int)((max - 1) / 0.1 + 0.499)."""
+    assert schema.xraylib_grid_index(99.9, 100.0)[1] == 990
+    assert schema.xraylib_grid_index(99.95, 100.0)[0] < 990 <= schema.xraylib_grid_index(99.9502, 100.0)[0]
+
+
+@pytest.mark.parametrize("wavelength, max_energy, ok", [
+    (0.1665, 100.0, True),        # 74.47 keV
+    (0.12411, 100.0, True),       # 99.898 keV: the grid's last point, 99.9
+    (0.124046, 100.0, False),     # 99.9502 keV: MAUD's rounding puts it past the grid
+    (0.12, 100.0, False),         # 103.3 keV: past the grid
+    (0.12, 110.0, True),
+    (0.1665, 50.0, False),        # the probe's silent case: max 50 at 74.47 keV
+    (14.0, 100.0, False),         # 0.886 keV: below the grid
+])
+def test_xraylib_lines_must_lie_on_the_grid(wavelength, max_energy, ok):
+    r = _recipe()
+    _payload(r)["instrument"]["radiation"] = [{"wavelength": wavelength, "weight": 1.0}]
+    rc = _payload(r)["refinement_controls"]
+    rc.update(use_xraylib=True, xraylib_max_energy_kev=max_energy)
+    energy = schema.HC_KEV_ANGSTROM / wavelength
+    position, size = schema.xraylib_grid_index(energy, max_energy)
+    assert (0 <= position < size) == ok  # the case is what its comment says
+    if ok:
+        schema.validate_recipe(r)
+    else:
+        found = _at(_errors(r), "radiation", 0, "wavelength")
+        assert [t for t, _m in found] == ["maud_xraylib_energy"]
+
+
+def test_the_anomalous_extrapolation_warning_only_above_30_kev_with_built_in_tables():
+    model = schema.validate_recipe(_recipe())
+    assert [w["code"] for w in collect_warnings(model)] == ["maud_anomalous_extrapolated"]
+    r = _recipe()
+    _payload(r)["refinement_controls"]["use_xraylib"] = True
+    assert collect_warnings(schema.validate_recipe(r)) == []
+    _payload(r)["refinement_controls"]["use_xraylib"] = False
+    _payload(r)["instrument"]["radiation"] = [{"wavelength": 0.5, "weight": 1.0}]
+    assert collect_warnings(schema.validate_recipe(r)) == []
+
+
+# --- A88: compute only ----------------------------------------------------------------------------
+
+
+def test_compute_only_refines_nothing():
+    r = _recipe()
+    _payload(r)["refinement_controls"]["iterations"] = 0
+    errors = _errors(r)
+    assert {t for _l, t, _m in errors} == {"simulation_refines"}
+    assert any(loc[-2:] == ("instrument", "incident_intensity") for loc, _t, _m in errors)
+
+
+# --- nothing private reaches a user --------------------------------------------------------------
+
+
+def test_no_private_id_in_field_descriptions_or_messages():
+    defs = schema.MaudRietveldRecipe.model_json_schema()["$defs"]
+    core = {"XRDData", "FitRange", "ChebyshevBackground", "UnitCell", "Atom", "UanisoTensor", "RefinableParameter"}
+    text = json.dumps({k: v for k, v in defs.items() if k not in core})  # the core blocks are core's text
+    assert not PRIVATE.search(text), PRIVATE.search(text)
+    messages = [schema.maud_space_group_problem(n) for n in ("C 2 2 2", "C -1")]
+    for r in (_two_phases(True, (True, True)),):
+        messages += [m for _l, _t, m in _errors(r)]
+    sg, cell = RUTILE
+    messages += [m for _l, _t, m in _errors(_with_phase(_phase(sg, cell, {
+        "O": _uaniso((0.3048, 0.3048, 0), (0.009, 0.009, 0.006, -0.004, 0, 0), (True,) * 4 + (False, False))})))]
+    messages += [w["message"] for w in collect_warnings(schema.validate_recipe(_recipe()))]
+    for m in messages:
+        assert not PRIVATE.search(m), m
