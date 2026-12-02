@@ -96,6 +96,14 @@ registers a gateway in code without an entry point.
    - Define `installed_engine_version()` in the module that defines `run`.
      `powderline.run()` calls it to check that the engine is importable
      before it touches the output directory.
+   - Optionally, define `doctor_status()` in `powderline/gateways/<name>/gateway.py`
+     when the engine's version cannot be read by one call with no arguments
+     (an engine found in more than one place, for example). It returns a dict
+     with `engine_status` (text), `engine_installed` (the version, or `None`)
+     and `problem` (text, or `None`). `powderline --doctor` then shows it
+     instead of its own check. A hook that raises `EngineNotAvailableError`
+     reads as "not installed"; any other error, or a missing `engine_status`,
+     is a problem.
    - Import the engine lazily, inside `run()`.
 5. **Return the standard result.** Use the same keys and types as the other
    gateways (see [Outputs](../reference/outputs.md)).

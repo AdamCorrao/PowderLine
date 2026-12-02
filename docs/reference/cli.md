@@ -102,6 +102,8 @@ them: it runs any recipe that validates, whatever its path.
   requires;
 - whether that engine is installed here, and at which version;
 - for TOPAS, the version you declared;
+- for MAUD, whether the MAUD it would use is the environment's or one declared
+  as `maud.dir` in `.powderline_config.yaml`, and whether it is the pinned build;
 - the GSAS-II server's state directory, and whether a server is running.
 
 It exits with status 1 when it finds a problem:
@@ -110,7 +112,8 @@ It exits with status 1 when it finds a problem:
 - an installed engine outside its required version;
 - an engine whose version cannot be read;
 - a gateway that fails to load;
-- a `.powderline_config.yaml` that cannot be read.
+- a `.powderline_config.yaml` that cannot be read;
+- a declared MAUD that cannot be used (missing, or another build).
 
 An engine that is not installed is reported but is not a problem. The default
 environment validates every recipe and runs none by design.

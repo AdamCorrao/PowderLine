@@ -9,6 +9,18 @@ own history, on the [versions page](docs/reference/versions.md).
 
 ## [Unreleased]
 
+### Added
+
+- **MAUD gateway (in progress):** the `maud.rietveld` 0.1.0 schema validates
+  recipes for MAUD 3.09 (`pixi install --frozen -e maud`), through the API and
+  the CLI (`--validate-only`); running MAUD is not available yet. Two warning
+  codes: `maud_chebyshev_raw_two_theta`, `maud_anomalous_extrapolated`.
+- `powderline --doctor` reports MAUD: the environment's or a declared one
+  (`maud.dir` in `.powderline_config.yaml`), its version, and whether it is the
+  pinned build. A declared MAUD that cannot be used is a problem.
+- Gateways may report their engine to `powderline --doctor` themselves, with
+  an optional `doctor_status()` ([adding an engine](docs/development/adding-an-engine.md)).
+
 ## [0.2.0] - 2026-11-05
 
 PowderLine 0.2.0 is a clean break from the unified recipe schema 0.26.0: a
