@@ -88,6 +88,8 @@ validate-only summary.
 | `easydiffraction_position_translated` | easydiffraction | warning | easydiffraction holds an atom in another writing of the same position. Bounds and reports stay in the recipe's writing. |
 | `easydiffraction_crysfml_start_dependent` | easydiffraction | warning | Every CrysFML refinement: CrysFML computes in single precision, so the result can depend on the starting values. |
 | `maud_settings_default_applied` | maud | warning | MAUD settings left out of `refinement_controls` (and a phase's `d_spacing_min`/`d_spacing_max`) take MAUD's own values. The message names each setting and its value; the output recipe states them. |
+| `maud_volume_fraction_default_applied` | maud | warning | A single phase's `volume_fraction` left out: 1, fixed, its only possible value. |
+| `maud_absorption_layer_saturated` | maud | warning | `corrections.absorption` left out with `Bragg-Brentano`: MAUD always applies a sample layer's absorption there, so PowderLine gives MAUD a layer thick enough that no intensity changes. The recipe is unchanged. |
 | `maud_chebyshev_raw_two_theta` | maud | warning | Every recipe with a Chebyshev background: MAUD evaluates it at the raw 2θ in degrees, not over the fit window, so its coefficients are not comparable with other Chebyshev backgrounds. |
 | `maud_anomalous_extrapolated` | maud | warning | A line above 30 keV with MAUD's built-in tables: MAUD extrapolates f′ and f″ linearly beyond the end of its table. `use_xraylib` selects xraylib's values instead. |
 

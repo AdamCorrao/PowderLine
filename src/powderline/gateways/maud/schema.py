@@ -313,7 +313,8 @@ class Corrections(CoreModel):
     absorption: Optional[SampleLayerAbsorption] = Field(
         default=None, json_schema_extra=absent_not_null_schema(),
         description="Absorption by a sample layer of finite thickness; 'Bragg-Brentano' only. Left out: no absorption "
-                    "correction")
+                    "correction (with 'Bragg-Brentano', MAUD is given a layer thick enough to change no intensity, "
+                    "with a warning)")
 
     _not_null = field_validator("two_theta_offset", "sample_displacement", "absorption", mode="before")(absent_not_null)
 
@@ -583,7 +584,7 @@ class MaudPhase(Phase[RefinableParameter]):
     volume_fraction: P = Field(
         default_factory=_one_fixed, json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
         description="The phase's share of the sample volume, >= 0; MAUD reports weight % from it and the phases' "
-                    "densities. Required with several phases; with one it may be left out (1, fixed) "
+                    "densities. Required with several phases; with one it may be left out: 1, fixed, with a warning "
                     "(MAUD: _pd_phase_atom_%)")
     peak_broadening: Optional[PeakBroadening] = Field(default=None, json_schema_extra=absent_not_null_schema(),
                                                       description="Left out: no sample broadening")
@@ -812,8 +813,24 @@ class RietveldPayload(CoreModel):
         return problems
 
     def warnings(self) -> list[StructuredWarning]:
-        """MPD-68: the settings left out, with MAUD's values; MPD-51: f', f'' extrapolated above 30 keV."""
+        """MPD-68, MPD-70: every default applied (the settings, a single phase's volume fraction, the stand-in layer);
+        MPD-51: f', f'' extrapolated above 30 keV."""
         found = []
+        if len(self.phases) == 1:
+            name, phase = next(iter(self.phases.items()))
+            if "volume_fraction" not in phase.model_fields_set:
+                found.append(StructuredWarning(
+                    code="maud_volume_fraction_default_applied",
+                    message="volume_fraction left out: 1, fixed, the only value a single phase can have",
+                    field_path=f"phases.{name}.volume_fraction"))
+        c = self.instrument.corrections
+        if self.instrument.geometry.type == "Bragg-Brentano" and (c is None or c.absorption is None):
+            found.append(StructuredWarning(
+                code="maud_absorption_layer_saturated",
+                message=("corrections.absorption left out: MAUD always applies a sample layer's absorption with "
+                         "'Bragg-Brentano', so PowderLine gives MAUD a layer thick enough that no intensity changes "
+                         "(no absorption correction); the recipe is unchanged"),
+                field_path="instrument.corrections.absorption"))
         rc = self.refinement_controls
         defaulted = [f"refinement_controls.{k} = {getattr(rc, k)!r}" for k in SETTING_DEFAULTS
                      if k not in rc.model_fields_set]

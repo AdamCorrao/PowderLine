@@ -96,7 +96,8 @@ def test_a_dump_states_the_defaults_and_validates_as_itself():
     again = schema.validate_recipe(dumped)
     assert again.model_dump() == dumped
     # a run chained from the output recipe gets no settings warning: the dump states every value (MPD-68)
-    assert "maud_settings_default_applied" not in [w["code"] for w in collect_warnings(again)]
+    chained = [w["code"] for w in collect_warnings(again)]
+    assert "maud_settings_default_applied" not in chained and "maud_volume_fraction_default_applied" not in chained
 
 
 def test_validate_recipe_is_idempotent_and_dispatches_on_schema_name():
@@ -428,7 +429,7 @@ def test_xraylib_lines_must_lie_on_the_grid(wavelength, max_energy, ok):
 
 def test_the_anomalous_extrapolation_warning_only_above_30_kev_with_built_in_tables():
     def codes(r):
-        return [w["code"] for w in collect_warnings(schema.validate_recipe(r)) if w["code"] != _SETTINGS]
+        return [w["code"] for w in collect_warnings(schema.validate_recipe(r)) if w["code"] == "maud_anomalous_extrapolated"]
 
     assert codes(_recipe()) == ["maud_anomalous_extrapolated"]
     r = _recipe()
@@ -462,6 +463,30 @@ def test_stated_settings_are_not_in_the_warning_and_all_stated_gives_none():
     _payload(r)["refinement_controls"].update(schema.SETTING_DEFAULTS)
     _payload(r)["phases"]["LaB6"].update(d_spacing_max=5000.0)
     assert _SETTINGS not in [w["code"] for w in collect_warnings(schema.validate_recipe(r))]
+
+
+def _codes(r) -> list[str]:
+    return [w["code"] for w in collect_warnings(schema.validate_recipe(r))]
+
+
+def test_a_single_phases_volume_fraction_left_out_is_a_default_with_a_warning():
+    """MPD-70: 1, fixed, stated in the dump, and a warning; none when stated."""
+    r = _recipe()
+    assert "maud_volume_fraction_default_applied" in _codes(r)
+    _payload(r)["phases"]["LaB6"]["volume_fraction"] = [1.0, False]
+    assert "maud_volume_fraction_default_applied" not in _codes(r)
+
+
+def test_absorption_left_out_in_bragg_brentano_warns_of_the_stand_in_layer():
+    """MPD-70: the recipe is unchanged, but MAUD is given a layer no recipe stated; none when stated or in DS."""
+    r = _recipe()
+    assert "maud_absorption_layer_saturated" in _codes(r)
+    assert "absorption" not in schema.validate_recipe(r).model_dump()["payload"]["instrument"]["corrections"]
+    _payload(r)["instrument"]["corrections"]["absorption"] = {"model": "sample_layer", "layer_thickness": [5e4, False]}
+    assert "maud_absorption_layer_saturated" not in _codes(r)
+    del _payload(r)["instrument"]["corrections"]["absorption"]
+    _payload(r)["instrument"]["geometry"]["type"] = "Debye-Scherrer"
+    assert "maud_absorption_layer_saturated" not in _codes(r)
 
 
 # --- MPD-67: corrections, absorption, sample broadening ----------------------------------------------

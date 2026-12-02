@@ -23,7 +23,7 @@
 | `payload.instrument.corrections` | engine | block |  | no | Left out: no corrections |
 | `payload.instrument.corrections.two_theta_offset` | engine | `[value, flag]` | `degree 2theta` | no | Zero offset c0: MAUD corrects the measured axis, 2theta = 2theta_measured + c0, so peaks appear at 2theta_calculated - c0 (the opposite sign to a zero added to calculated positions) (MAUD: 'Instrument disalignment', _riet_par_2-theta_offset) |
 | `payload.instrument.corrections.sample_displacement` | engine | `[value, flag]` | `millimetre` | no | Sample displacement as MAUD defines it, positive toward higher 2theta: 4 times the usual displacement s (see the MAUD engine page); needs geometry.goniometer_radius (MAUD: _riet_par_spec_displac_z) |
-| `payload.instrument.corrections.absorption` | engine | block |  | no | Absorption by a sample layer of finite thickness; 'Bragg-Brentano' only. Left out: no absorption correction |
+| `payload.instrument.corrections.absorption` | engine | block |  | no | Absorption by a sample layer of finite thickness; 'Bragg-Brentano' only. Left out: no absorption correction (with 'Bragg-Brentano', MAUD is given a layer thick enough to change no intensity, with a warning) |
 | `payload.instrument.corrections.absorption.model` | engine | `"sample_layer"` |  | yes | A flat sample layer (MAUD: the sample's layer) |
 | `payload.instrument.corrections.absorption.layer_thickness` | engine | `[value, flag]` | `angstrom` | yes | MAUD's layer thickness, > 0: MAUD leaves the sample's density out of its absorption, so state the physical thickness (angstrom) x the density (g/cm^3) / 10. A thick sample changes no intensity; then leave absorption out (MAUD: _riet_par_spec_layer_thickness) |
 | `payload.instrument.broadening` | engine | block |  | yes | The instrument's peak shape: a pseudo-Voigt whose Gaussian and Lorentzian parts share one FWHM. |
@@ -51,7 +51,7 @@
 | `payload.phases.<phase>.space_group` | core | canonical space-group name (core) |  | yes | see the core fields |
 | `payload.phases.<phase>.unit_cell` | core | unit cell (core block) |  | yes | see the core fields |
 | `payload.phases.<phase>.atoms` | core | atoms (core block) |  | yes | see the core fields |
-| `payload.phases.<phase>.volume_fraction` | engine | `[value, flag]` | `dimensionless` | no | The phase's share of the sample volume, >= 0; MAUD reports weight % from it and the phases' densities. Required with several phases; with one it may be left out (1, fixed) (MAUD: _pd_phase_atom_%) |
+| `payload.phases.<phase>.volume_fraction` | engine | `[value, flag]` | `dimensionless` | no | The phase's share of the sample volume, >= 0; MAUD reports weight % from it and the phases' densities. Required with several phases; with one it may be left out: 1, fixed, with a warning (MAUD: _pd_phase_atom_%) |
 | `payload.phases.<phase>.peak_broadening` | engine | block |  | no | Left out: no sample broadening |
 | `payload.phases.<phase>.peak_broadening.model` | engine | `"isotropic"` |  | yes | The same broadening in every direction, for size and strain together (MAUD: size-strain model 'Isotropic', 'Delft' line broadening) |
 | `payload.phases.<phase>.peak_broadening.crystallite_size` | engine | `[value, flag]` | `angstrom` | no | Volume-weighted crystallite size, > 0, with no crystal shape assumed. MAUD's value is sqrt(pi) (1.77) times the size the usual integral-breadth relation gives for the same peaks. Left out: no size broadening (MAUD: _riet_par_cryst_size) |

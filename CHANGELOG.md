@@ -13,8 +13,9 @@ own history, on the [versions page](docs/reference/versions.md).
 
 - **MAUD gateway (in progress):** the `maud.rietveld` 0.1.0 schema validates
   recipes for MAUD 3.09 (`pixi install --frozen -e maud`), through the API and
-  the CLI (`--validate-only`); running MAUD is not available yet. Three warning
-  codes: `maud_settings_default_applied`, `maud_chebyshev_raw_two_theta`,
+  the CLI (`--validate-only`); running MAUD is not available yet. Five warning
+  codes: `maud_settings_default_applied`, `maud_volume_fraction_default_applied`,
+  `maud_absorption_layer_saturated`, `maud_chebyshev_raw_two_theta`,
   `maud_anomalous_extrapolated`.
 - `powderline --doctor` reports MAUD: the environment's or a declared one
   (`maud.dir` in `.powderline_config.yaml`), its version, and whether it is the
