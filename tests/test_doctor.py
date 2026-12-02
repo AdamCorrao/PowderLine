@@ -92,3 +92,25 @@ def test_a_failing_doctor_status_is_a_problem(monkeypatch):
     g = next(x for x in rep["gateways"] if x["name"] == "easydiffraction")
     assert g["engine_status"] == "engine check failed: cannot read the jar"
     assert any("cannot read the jar" in p for p in rep["problems"])
+
+
+@pytest.mark.parametrize("returned", [{}, {"engine_status": None}, {"engine_installed": "1"}])
+def test_a_doctor_status_without_a_text_status_is_a_failed_check(monkeypatch, returned):
+    """A hook that leaves engine_status out (or not text) is reported, never left as None for format_report."""
+    from powderline.gateways.easydiffraction import gateway as easy_gateway
+    monkeypatch.setattr(easy_gateway, "doctor_status", lambda: dict(returned), raising=False)
+    rep = doctor.report()
+    g = next(x for x in rep["gateways"] if x["name"] == "easydiffraction")
+    assert g["engine_status"].startswith("engine check failed") and g["problem"]
+    doctor.format_report(rep)  # renders
+
+
+def test_a_doctor_status_raising_engine_not_available_reads_not_installed(monkeypatch):
+    from powderline.exceptions import EngineNotAvailableError
+    from powderline.gateways.easydiffraction import gateway as easy_gateway
+
+    def missing():
+        raise EngineNotAvailableError(gateway="easydiffraction", dependency="x", env="e", install_command="i")
+    monkeypatch.setattr(easy_gateway, "doctor_status", missing, raising=False)
+    g = next(x for x in doctor.report()["gateways"] if x["name"] == "easydiffraction")
+    assert (g["engine_status"], g["problem"]) == ("not installed in this environment", None)

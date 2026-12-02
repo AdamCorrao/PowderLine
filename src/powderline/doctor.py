@@ -44,11 +44,16 @@ def _gateway_report(name: str) -> dict:
     if own is not None:                                     # the gateway reports its engine itself (maud)
         try:
             status = dict(own())
+            if not isinstance(status.get("engine_status"), str):
+                raise TypeError(f"doctor_status() returned no text engine_status ({status.get('engine_status')!r})")
+        except EngineNotAvailableError:                     # as the generic probe reports it
+            entry["engine_status"] = "not installed in this environment"
+            return entry
         except Exception as exc:  # the hook itself failed: say so, do not guess
             entry["engine_status"] = f"engine check failed: {exc}"
             entry["problem"] = f"{name}: the engine check failed ({exc})"
             return entry
-        entry.update({key: status.get(key) for key in ("engine_installed", "engine_status", "problem")})
+        entry.update({key: status[key] for key in ("engine_installed", "engine_status", "problem") if key in status})
         return entry
     probe = getattr(module, "installed_engine_version", None) if module else None
     declared = getattr(module, "configured_engine_version", None) if module else None
