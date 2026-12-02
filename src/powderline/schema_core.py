@@ -656,11 +656,13 @@ def fit_limits_on_data(fit_range: Optional[FitRange], xrd_data: XRDData) -> tupl
 # --- background -------------------------------------------------------------
 
 
+# A22.7: the coefficients' meaning is each engine's. (Not in the docstring below: a model's docstring is its public
+# description in the JSON Schema, where private ids must not appear, A187.)
 class ChebyshevBackground(BaseModel):
     """Chebyshev polynomial background: ``num_coefficients``, ``coefficients``, ``refine_flag``.
 
     Coefficient semantics (scaling, which polynomial basis) are engine-specific
-    and documented in each engine schema (A22.7), not here. (The shape is the
+    and documented in each engine schema, not here. (The shape is the
     unified schema's, see ``docs/development/migrating-from-0.1.md``.)
     """
 
