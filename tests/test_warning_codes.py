@@ -18,7 +18,7 @@ SRC = REPO / "src" / "powderline"
 DOC = REPO / "docs" / "reference" / "messages.md"
 EMITTED = re.compile(r'code="([a-z0-9_]+)"')
 DOC_ROW = re.compile(r"^\| `([a-z0-9_]+)` \| (\w+) \| (warning|info) \|", re.M)
-OWNERS = ("core", "gsasii", "topas", "easydiffraction")
+OWNERS = ("core", "gsasii", "topas", "easydiffraction", "maud")
 
 
 def _emitted() -> set:

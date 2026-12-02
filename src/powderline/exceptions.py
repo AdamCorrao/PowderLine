@@ -161,7 +161,7 @@ class StructuredWarning(_StructuredWarningRequired, total=False):
 class WarningCode(NamedTuple):
     """Who emits a structured-warning code and at which level (see :data:`WARNING_CODES`)."""
 
-    owner: str  # "core", "gsasii", "topas" or "easydiffraction"
+    owner: str  # "core", "gsasii", "topas", "easydiffraction" or "maud"
     level: Literal["warning", "info"]
 
 
@@ -199,4 +199,7 @@ WARNING_CODES: Mapping[str, WarningCode] = MappingProxyType({
     "easydiffraction_reflections_not_available": WarningCode("easydiffraction", "warning"),
     "easydiffraction_position_translated": WarningCode("easydiffraction", "warning"),
     "easydiffraction_crysfml_start_dependent": WarningCode("easydiffraction", "warning"),
+    # maud
+    "maud_chebyshev_raw_two_theta": WarningCode("maud", "warning"),
+    "maud_anomalous_extrapolated": WarningCode("maud", "warning"),
 })
