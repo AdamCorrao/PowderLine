@@ -1,0 +1,8 @@
+it.unitn.ing.rista.util.MaudPreferences	maud.version	3.09
+it.unitn.ing.rista.util.MaudPreferences	testing.useIntensityModifiedForStatistic	true
+it.unitn.ing.rista.util.MaudPreferences	atomProperties.useXrayLib	true
+it.unitn.ing.rista.util.MaudPreferences	atomProperties.maxEnergyInKeV	100.0
+it.unitn.ing.rista.util.MaudPreferences	atomProperties.minEnergyInKeV	1.0
+it.unitn.ing.rista.util.MaudPreferences	atomProperties.energyStepInKeV	0.1
+it.unitn.ing.rista.util.MaudPreferences	millerIndices.maxValue	100
+it.unitn.ing.rista.util.MaudPreferences	parallel_processing.threads_maxNumber	1
