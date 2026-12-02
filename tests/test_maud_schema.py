@@ -55,9 +55,7 @@ def _phase(space_group, cell, atoms, **extra) -> dict:
     phase = {"space_group": space_group,
              "unit_cell": {k: [v, False] for k, v in zip(("a", "b", "c", "alpha", "beta", "gamma"),
                                                           (a, b, c, al, be, ga))},
-             "atoms": atoms, "volume_fraction": [1.0, False],
-             "size_strain": {"model": "isotropic", "crystallite_size": [1000.0, False],
-                             "rms_microstrain": [0.0, False]}}
+             "atoms": atoms}
     phase.update(extra)
     return phase
 
@@ -92,9 +90,13 @@ def test_a_dump_states_the_defaults_and_validates_as_itself():
     model = schema.validate_recipe(_recipe())
     dumped = model.model_dump()
     assert dumped["payload"]["refinement_controls"]["minimized_quantity"] == "WgtSS"
-    assert "background" in dumped["payload"] and "two_theta_offset" in dumped["payload"]["instrument"]
+    assert "background" in dumped["payload"] and "two_theta_offset" in dumped["payload"]["instrument"]["corrections"]
     assert "asymmetry" not in dumped["payload"]["instrument"]["broadening"]  # left out stays out (A96)
-    assert schema.validate_recipe(dumped).model_dump() == dumped
+    assert dumped["payload"]["phases"]["LaB6"]["volume_fraction"] == [1.0, False]  # one phase: stated in the dump
+    again = schema.validate_recipe(dumped)
+    assert again.model_dump() == dumped
+    # a run chained from the output recipe gets no settings warning: the dump states every value (MPD-68)
+    assert "maud_settings_default_applied" not in [w["code"] for w in collect_warnings(again)]
 
 
 def test_validate_recipe_is_idempotent_and_dispatches_on_schema_name():
@@ -107,7 +109,9 @@ def test_validate_recipe_is_idempotent_and_dispatches_on_schema_name():
 
 @pytest.mark.parametrize("path, value, kind", [
     (("payload", "background"), None, "value_error"),
-    (("payload", "instrument", "two_theta_offset"), None, "value_error"),
+    (("payload", "instrument", "corrections", "two_theta_offset"), None, "value_error"),
+    (("payload", "instrument", "broadening", "peak_type"), "Caglioti PV", "literal_error"),
+    (("payload", "phases", "LaB6", "peak_broadening", "model"), "anisotropic", "literal_error"),
     (("payload", "instrument", "geometry", "type"), "Image 2D", "literal_error"),
     (("payload", "refinement_controls", "minimized_quantity"), "Rwp-bkg", "literal_error"),
     (("payload", "instrument", "incident_intensity"), [1.0, True, 0.0, 2.0], "value_error"),
@@ -131,10 +135,11 @@ def test_shape_errors_are_reported_at_the_field(path, value, kind):
     (("instrument", "radiation", 0, "wavelength"), 0.0, ("radiation", 0, "wavelength")),
     (("instrument", "radiation", 0, "weight"), -1.0, ("radiation", 0, "weight")),
     (("instrument", "incident_intensity"), [0.0, True], ("incident_intensity",)),
-    (("instrument", "polarization", "ratio"), 1.5, ("polarization", "ratio")),
-    (("sample", "layer_thickness"), [0.0, False], ("layer_thickness",)),
-    (("phases", "LaB6", "size_strain", "crystallite_size"), [0.0, True], ("crystallite_size",)),
-    (("phases", "LaB6", "size_strain", "rms_microstrain"), [-1e-4, True], ("rms_microstrain",)),
+    (("instrument", "polarization", "degree_of_polarization"), 1.5, ("polarization", "degree_of_polarization")),
+    (("instrument", "corrections", "absorption"), {"model": "sample_layer", "layer_thickness": [0.0, False]},
+     ("absorption", "layer_thickness")),
+    (("phases", "LaB6", "peak_broadening", "crystallite_size"), [0.0, True], ("crystallite_size",)),
+    (("phases", "LaB6", "peak_broadening", "rms_microstrain"), [-1e-4, True], ("rms_microstrain",)),
     (("phases", "LaB6", "volume_fraction"), [-1.0, False], ("volume_fraction",)),
 ])
 def test_values_outside_what_exists_are_refused(path, value, loc_tail):
@@ -149,13 +154,13 @@ def test_values_outside_what_exists_are_refused(path, value, loc_tail):
 def test_a_background_peak_needs_a_positive_hwhm_and_a_position_in_the_window():
     r = _recipe()
     _payload(r)["background"]["peaks"] = [
-        {"position": [5.0, True], "area": [10.0, True], "hwhm": [0.0, True], "eta_lorentzian": [0.5, True]},
-        {"position": [20.0, True], "area": [10.0, True], "hwhm": [0.05, True], "eta_lorentzian": [1.5, True]}]
+        {"position": [5.0, True], "area": [10.0, True], "hwhm": [0.0, True], "eta": [0.5, True]},
+        {"position": [20.0, True], "area": [10.0, True], "hwhm": [0.05, True], "eta": [1.5, True]}]
     assert _at(_errors(r), "peaks", 0, "hwhm")
     _payload(r)["background"]["peaks"][0]["hwhm"] = [0.05, True]  # the window is checked once the peaks are valid
     errors = _errors(r)
     assert [t for t, _m in _at(errors, "peaks", 1, "position")] == ["outside_fit_window"]
-    assert not _at(errors, "peaks", 1, "eta_lorentzian")  # MAUD computes eta > 1 as written (A111)
+    assert not _at(errors, "peaks", 1, "eta")  # MAUD computes eta > 1 as written (A111)
 
 
 def test_d_spacing_max_above_min():
@@ -166,15 +171,16 @@ def test_d_spacing_max_above_min():
 
 def test_march_dollase_weights():
     r = _recipe()
-    po = {"model": "march_dollase", "hkl": [0, 0, 1], "ratio": [0.9, True], "random_weight": [0.5, True],
-          "texture_weight": [0.5, True]}
+    po = {"model": "march_dollase", "hkl": [0, 0, 1], "ratio": [0.9, True], "random_value": [0.5, True],
+          "component_weight": [0.5, True]}
     _payload(r)["phases"]["LaB6"]["preferred_orientation"] = po
-    assert [t for t, _m in _at(_errors(r), "preferred_orientation", "texture_weight")] == ["maud_march_dollase_weights"]
-    po.update(random_weight=[-0.5, False], texture_weight=[0.5, True])
-    assert _at(_errors(r), "preferred_orientation", "random_weight")
-    po.update(random_weight=[0.0, False], texture_weight=[0.0, False])
-    assert _at(_errors(r), "preferred_orientation", "texture_weight")
-    po.update(random_weight=[0.3, False], texture_weight=[0.7, True])
+    assert [t for t, _m in _at(_errors(r), "preferred_orientation", "component_weight")] == [
+        "maud_march_dollase_weights"]
+    po.update(random_value=[-0.5, False], component_weight=[0.5, True])
+    assert _at(_errors(r), "preferred_orientation", "random_value")
+    po.update(random_value=[0.0, False], component_weight=[0.0, False])
+    assert _at(_errors(r), "preferred_orientation", "component_weight")
+    po.update(random_value=[0.3, False], component_weight=[0.7, True])
     schema.validate_recipe(r)
 
 
@@ -353,6 +359,12 @@ def test_one_scale_carrier_with_several_phases(i0_free, v_free, loc):
         assert [t for t, _m in _at(_errors(r), *loc)] == ["maud_scale"]
 
 
+def test_several_phases_each_state_a_volume_fraction():
+    r = _two_phases(False, (False, False))
+    del _payload(r)["phases"]["B"]["volume_fraction"]
+    assert [t for t, _m in _at(_errors(r), "phases", "B", "volume_fraction")] == ["maud_volume_fraction_needed"]
+
+
 @pytest.mark.parametrize("fraction", [[0.5, False], [1.0, True]])
 def test_one_phase_has_its_fraction_fixed_at_one(fraction):
     r = _recipe()
@@ -415,14 +427,90 @@ def test_xraylib_lines_must_lie_on_the_grid(wavelength, max_energy, ok):
 
 
 def test_the_anomalous_extrapolation_warning_only_above_30_kev_with_built_in_tables():
-    model = schema.validate_recipe(_recipe())
-    assert [w["code"] for w in collect_warnings(model)] == ["maud_anomalous_extrapolated"]
+    def codes(r):
+        return [w["code"] for w in collect_warnings(schema.validate_recipe(r)) if w["code"] != _SETTINGS]
+
+    assert codes(_recipe()) == ["maud_anomalous_extrapolated"]
     r = _recipe()
     _payload(r)["refinement_controls"]["use_xraylib"] = True
-    assert collect_warnings(schema.validate_recipe(r)) == []
+    assert codes(r) == []
     _payload(r)["refinement_controls"]["use_xraylib"] = False
     _payload(r)["instrument"]["radiation"] = [{"wavelength": 0.5, "weight": 1.0}]
-    assert collect_warnings(schema.validate_recipe(r)) == []
+    assert codes(r) == []
+
+
+# --- MPD-68: settings left out take MAUD's value, with a warning ----------------------------------
+
+_SETTINGS = "maud_settings_default_applied"
+
+
+def test_settings_left_out_take_mauds_values_with_one_warning_naming_each():
+    found = [w for w in collect_warnings(schema.validate_recipe(_recipe())) if w["code"] == _SETTINGS]
+    assert len(found) == 1 and found[0]["field_path"] == "payload.refinement_controls"
+    for name, value in schema.SETTING_DEFAULTS.items():
+        assert f"refinement_controls.{name} = {value!r}" in found[0]["message"]
+    assert "phases.LaB6.d_spacing_min = 0.0" in found[0]["message"]
+    assert "phases.LaB6.d_spacing_max = 5000.0" in found[0]["message"]
+
+
+def test_stated_settings_are_not_in_the_warning_and_all_stated_gives_none():
+    r = _recipe()
+    _payload(r)["refinement_controls"].update(marquardt_lambda=0.02)
+    _payload(r)["phases"]["LaB6"].update(d_spacing_min=0.5)
+    message = next(w["message"] for w in collect_warnings(schema.validate_recipe(r)) if w["code"] == _SETTINGS)
+    assert "marquardt_lambda" not in message and "d_spacing_min" not in message and "d_spacing_max" in message
+    _payload(r)["refinement_controls"].update(schema.SETTING_DEFAULTS)
+    _payload(r)["phases"]["LaB6"].update(d_spacing_max=5000.0)
+    assert _SETTINGS not in [w["code"] for w in collect_warnings(schema.validate_recipe(r))]
+
+
+# --- MPD-67: corrections, absorption, sample broadening ----------------------------------------------
+
+
+def test_a_sample_displacement_needs_the_goniometer_radius_and_only_then():
+    r = _recipe()
+    corrections = _payload(r)["instrument"]["corrections"]
+    corrections["sample_displacement"] = [0.1, True]
+    assert [t for t, _m in _at(_errors(r), "geometry", "goniometer_radius")] == ["maud_radius_needed"]
+    _payload(r)["instrument"]["geometry"]["goniometer_radius"] = 217.5
+    schema.validate_recipe(r)
+    del corrections["sample_displacement"]
+    assert [t for t, _m in _at(_errors(r), "geometry", "goniometer_radius")] == ["maud_radius_unused"]
+
+
+def test_absorption_only_with_bragg_brentano():
+    r = _recipe()
+    _payload(r)["instrument"]["corrections"]["absorption"] = {"model": "sample_layer", "layer_thickness": [5e4, True]}
+    schema.validate_recipe(r)
+    _payload(r)["instrument"]["geometry"]["type"] = "Debye-Scherrer"
+    assert [t for t, _m in _at(_errors(r), "corrections", "absorption")] == ["maud_absorption_geometry"]
+
+
+def test_an_empty_corrections_block_is_refused():
+    r = _recipe()
+    _payload(r)["instrument"]["corrections"] = {}
+    assert any("corrections states nothing" in m for _l, _t, m in _errors(r))
+
+
+@pytest.mark.parametrize("broadening, ok", [
+    ({"model": "isotropic", "crystallite_size": [800.0, True]}, True),
+    ({"model": "isotropic", "rms_microstrain": [0.001, True]}, True),
+    ({"model": "isotropic"}, False),
+])
+def test_peak_broadening_parts_are_optional_but_not_both(broadening, ok):
+    r = _recipe()
+    _payload(r)["phases"]["LaB6"]["peak_broadening"] = broadening
+    if ok:
+        dumped = schema.validate_recipe(r).model_dump()["payload"]["phases"]["LaB6"]["peak_broadening"]
+        assert dumped == broadening  # the part left out stays out: no 0 appears in a recipe
+    else:
+        assert any("peak_broadening states nothing" in m for _l, _t, m in _errors(r))
+
+
+def test_no_peak_broadening_stays_out_of_the_dump():
+    r = _recipe()
+    del _payload(r)["phases"]["LaB6"]["peak_broadening"]
+    assert "peak_broadening" not in schema.validate_recipe(r).model_dump()["payload"]["phases"]["LaB6"]
 
 
 # --- A88: compute only ----------------------------------------------------------------------------

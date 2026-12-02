@@ -7,11 +7,11 @@ Built on the core schema (:mod:`powderline.schema_core`): a recipe is a
 enforce ``#min``/``#max`` (MPD-08, MQ-20). A quantity v1 does not refine is a
 plain number. Names describe the quantity, and each description names the MAUD
 key it is written to (MPD-18); units and conventions are MAUD's own (A4). The
-physics blocks have no defaults: a block is stated, or, where it is optional,
-left out and not modelled. Only MAUD's least-squares controls and the settings
-MAUD reads from its preferences default, to MAUD's own values (MPD-25, MPD-48).
-Invalid recipes raise pydantic's ``ValidationError`` with every problem at its
-location (A70). Design: MPD-62 (fields) and MPD-63 (rules).
+blocks are the released engines' (MPD-67): a physics block is stated, or left
+out and not modelled. MAUD's least-squares and preference settings left out take
+MAUD's own values, with a warning (MPD-68, GSAS-II's convention). Invalid
+recipes raise pydantic's ``ValidationError`` with every problem at its location
+(A70). Design: MPD-67 (fields), MPD-63 (rules), MPD-68 (defaults).
 
 Engine-free: imports nothing of MAUD and starts no Java, so ``validate()`` runs
 anywhere. The runtime layer consumes the validated model (A39).
@@ -236,75 +236,135 @@ def uaniso_problems(space_group: str, label: str, atom, loc: tuple) -> list[Init
     return problems
 
 
-# --- instrument (MPD-52, MPD-45, MPD-62) -----------------------------------------------
+# --- instrument (MPD-52, MPD-45, MPD-67) -------------------------------------------------
 
 
 class RadiationLine(CoreModel):
-    """One X-ray emission line (MAUD radiation ``'X-ray'``): wavelength and its intensity weight."""
+    """One X-ray emission line: its wavelength and its intensity weight."""
 
     wavelength: CoreFloat = Field(gt=0, json_schema_extra=unit_schema(UNIT_ANGSTROM),
-                                  description="MAUD '_diffrn_radiation_wavelength': wavelength, > 0")
+                                  description="Wavelength, > 0 (MAUD: _diffrn_radiation_wavelength)")
     weight: CoreFloat = Field(gt=0, json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
-                              description="MAUD '_diffrn_radiation_wavelength_wt': the line's intensity weight, > 0, an "
-                                          "absolute multiplier (MAUD does not normalise the weights)")
+                              description="Relative intensity of the line, > 0, e.g. 1.0 and 0.5 for K-alpha1 and "
+                                          "K-alpha2; MAUD multiplies by it as written, without normalising the lines "
+                                          "(MAUD: _diffrn_radiation_wavelength_wt)")
 
 
 class Geometry(CoreModel):
-    """MAUD's instrument geometry (``_pd_instr_geometry``); the measurement is always 'Theta-2Theta'."""
+    """The diffractometer: its geometry and, for a sample displacement, its radius. The measurement is theta-2theta."""
 
     type: Literal["Bragg-Brentano", "Debye-Scherrer"] = Field(
-        description="MAUD '_pd_instr_geometry'. 'Bragg-Brentano' uses the Lorentz factor 1/(sin^2 theta cos theta) "
-                    "and the sample layer's absorption; 'Debye-Scherrer' uses MAUD's own factor, 2 cos(theta/2) "
-                    "cos(theta) times the textbook one")
+        description="Diffraction geometry. The two use different Lorentz factors; see the MAUD engine page "
+                    "(MAUD: _pd_instr_geometry)")
+    goniometer_radius: Optional[CoreFloat] = Field(
+        default=None, gt=0, json_schema_extra=absent_not_null_schema(UNIT_MILLIMETRE),
+        description="Goniometer radius, > 0; required with corrections.sample_displacement, else left out "
+                    "(MAUD: _pd_instr_dist_src/samp)")
+
+    _not_null = field_validator("goniometer_radius", mode="before")(absent_not_null)
+
+    @model_serializer(mode="wrap")
+    def _omit_absent(self, handler):
+        return omit_absent(handler(self), self, ("goniometer_radius",))
 
 
 class Polarization(CoreModel):
-    """MAUD's polarization: Ph = 2[(P* cos^2 psi + sin^2 psi) Pm cos^2 2theta + P* sin^2 psi + cos^2 psi] / (1 + P*),
-    P* = (1 - p)/(1 + p), Pm = cos^2(monochromator 2theta). Fixed values. Not halved: p = 0 gives 1 + Pm cos^2 2theta."""
+    """The polarization correction (always applied: an unpolarized beam is degree_of_polarization 0). Fixed values."""
 
-    ratio: CoreFloat = Field(ge=0, le=1, json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
-                             description="MAUD '_diffrn_radiation_polarisn_ratio': degree of linear polarization p, "
-                                         "0..1 (MAUD clips values outside without a message); 0 = unpolarized")
-    norm_angle: CoreFloat = Field(json_schema_extra=unit_schema(UNIT_DEGREE),
-                                  description="MAUD '_diffrn_radiation_polarisn_norm': angle psi of the polarization "
-                                              "plane")
+    degree_of_polarization: CoreFloat = Field(
+        ge=0, le=1, json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
+        description="Degree of linear polarization of the incident beam, 0 to 1: 0 for an unpolarized beam (a "
+                    "laboratory tube without monochromator), close to 1 for synchrotron radiation "
+                    "(MAUD: _diffrn_radiation_polarisn_ratio)")
+    polarization_plane_angle: CoreFloat = Field(
+        json_schema_extra=unit_schema(UNIT_DEGREE),
+        description="Angle between the polarization's perpendicular component and the diffraction plane, as CIF "
+                    "defines it (MAUD: _diffrn_radiation_polarisn_norm)")
     monochromator_two_theta: CoreFloat = Field(
         ge=0, lt=180, json_schema_extra=unit_schema(UNIT_DEGREE),
-        description="MAUD '_pd_instr_2theta_monochr_post': 2theta of the monochromator, 0 <= value < 180; 0 = none")
+        description="2theta of a diffracted-beam monochromator, 0 <= value < 180; 0 for none "
+                    "(MAUD: _pd_instr_2theta_monochr_post)")
+
+
+class SampleLayerAbsorption(CoreModel):
+    """Absorption by a flat sample of finite thickness (Bragg-Brentano only)."""
+
+    model: Literal["sample_layer"] = Field(description="A flat sample layer (MAUD: the sample's layer)")
+    layer_thickness: P = Field(
+        json_schema_extra=unit_schema(UNIT_ANGSTROM),
+        description="MAUD's layer thickness, > 0: MAUD leaves the sample's density out of its absorption, so state "
+                    "the physical thickness (angstrom) x the density (g/cm^3) / 10. A thick sample changes no "
+                    "intensity; then leave absorption out (MAUD: _riet_par_spec_layer_thickness)")
+
+
+class Corrections(CoreModel):
+    """Corrections of peak positions and intensities; each left out is not applied."""
+
+    two_theta_offset: Optional[P] = Field(
+        default=None, json_schema_extra=absent_not_null_schema(UNIT_DEG_2THETA),
+        description="Zero offset c0: MAUD corrects the measured axis, 2theta = 2theta_measured + c0, so peaks "
+                    "appear at 2theta_calculated - c0 (the opposite sign to a zero added to calculated positions) "
+                    "(MAUD: 'Instrument disalignment', _riet_par_2-theta_offset)")
+    sample_displacement: Optional[P] = Field(
+        default=None, json_schema_extra=absent_not_null_schema(UNIT_MILLIMETRE),
+        description="Sample displacement as MAUD defines it, positive toward higher 2theta: 4 times the usual "
+                    "displacement s (see the MAUD engine page); needs geometry.goniometer_radius "
+                    "(MAUD: _riet_par_spec_displac_z)")
+    absorption: Optional[SampleLayerAbsorption] = Field(
+        default=None, json_schema_extra=absent_not_null_schema(),
+        description="Absorption by a sample layer of finite thickness; 'Bragg-Brentano' only. Left out: no absorption "
+                    "correction")
+
+    _not_null = field_validator("two_theta_offset", "sample_displacement", "absorption", mode="before")(absent_not_null)
+
+    @model_serializer(mode="wrap")
+    def _omit_absent(self, handler):
+        return omit_absent(handler(self), self, ("two_theta_offset", "sample_displacement", "absorption"))
+
+    @model_validator(mode="after")
+    def _maud_corrections(self) -> "Corrections":
+        if self.two_theta_offset is None and self.sample_displacement is None and self.absorption is None:
+            raise ValueError("corrections states nothing; leave the block out for no corrections")
+        if self.absorption is not None:
+            raise_problems(type(self).__name__, _positive(
+                self.absorption.layer_thickness, ("absorption", "layer_thickness"), "layer_thickness",
+                "a layer has a thickness"))
+        return self
 
 
 class Asymmetry(CoreModel):
-    """MAUD's asymmetry: an exponential tail toward low angle; a larger value is less asymmetric."""
+    """Peak asymmetry: an exponential tail on the low-angle side of each peak."""
 
     value: P = Field(json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
-                     description="MAUD '_riet_par_asymmetry_value': the tail's decay (times tan(theta) with "
-                                 "tan_dependence); 0 switches the asymmetry off")
-    truncation: CoreFloat = Field(ge=0, json_schema_extra=unit_schema(UNIT_DEGREE),
-                                  description="MAUD '_riet_par_asymmetry_truncation': where the tail is cut, >= 0; 0 "
-                                              "switches the asymmetry off")
-    tan_dependence: StrictBool = Field(description="MAUD '_riet_asymmetry_tan_dep': the decay is multiplied by "
-                                                   "tan(theta)")
+                     description="How fast the tail decays; larger is less asymmetric "
+                                 "(MAUD: _riet_par_asymmetry_value)")
+    truncation: CoreFloat = Field(gt=0, json_schema_extra=unit_schema(UNIT_DEGREE),
+                                  description="How far the tail reaches, > 0 (MAUD: _riet_par_asymmetry_truncation)")
+    tan_dependence: StrictBool = Field(description="The decay scales with tan(theta) (MAUD: _riet_asymmetry_tan_dep)")
+
+
+class CagliotiParameters(CoreModel):
+    """FWHM^2 = U tan^2(theta) + V tan(theta) + W; Lorentzian fraction eta = sum_k eta_k (2theta)^k, 2theta in degrees."""
+
+    U: P = Field(json_schema_extra=unit_schema(UNIT_DEGREE2),
+                 description="tan^2(theta) term of FWHM^2 (MAUD: _riet_par_caglioti_value, third row)")
+    V: P = Field(json_schema_extra=unit_schema(UNIT_DEGREE2),
+                 description="tan(theta) term of FWHM^2 (MAUD: _riet_par_caglioti_value, second row)")
+    W: P = Field(json_schema_extra=unit_schema(UNIT_DEGREE2),
+                 description="Constant term of FWHM^2 (MAUD: _riet_par_caglioti_value, first row)")
+    eta: list[P] = Field(
+        min_length=1, json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
+        description="Lorentzian fraction of the pseudo-Voigt, as polynomial coefficients in 2theta (degrees), "
+                    "constant first; MAUD holds the fraction within 0 to 1 (MAUD: _riet_par_gaussian_value)")
 
 
 class Broadening(CoreModel):
-    """MAUD's 'Caglioti PV' instrument function: a pseudo-Voigt with one FWHM for both parts (not TCH).
+    """The instrument's peak shape: a pseudo-Voigt whose Gaussian and Lorentzian parts share one FWHM."""
 
-    FWHM^2 = W + V tan(theta) + U tan^2(theta) (degree^2 2theta, MAUD's loop order W, V, U); the Lorentzian
-    fraction eta = sum_k eta_k (2theta)^k (2theta in degrees), clipped by MAUD to [0, 1].
-    """
-
-    caglioti_W: P = Field(json_schema_extra=unit_schema(UNIT_DEGREE2),
-                          description="MAUD '_riet_par_caglioti_value', first row: W (constant term of FWHM^2)")
-    caglioti_V: P = Field(json_schema_extra=unit_schema(UNIT_DEGREE2),
-                          description="MAUD '_riet_par_caglioti_value', second row: V (tan(theta) term)")
-    caglioti_U: P = Field(json_schema_extra=unit_schema(UNIT_DEGREE2),
-                          description="MAUD '_riet_par_caglioti_value', third row: U (tan^2(theta) term)")
-    eta_lorentzian: list[P] = Field(
-        min_length=1, json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
-        description="MAUD '_riet_par_gaussian_value' (despite its name, the Lorentzian fraction): the coefficients "
-                    "of a polynomial in 2theta (degrees), constant first; MAUD clips eta to [0, 1]")
+    peak_type: Literal["caglioti_pseudo_voigt"] = Field(description="The peak shape (MAUD: 'Caglioti PV')")
+    parameters: CagliotiParameters
     asymmetry: Optional[Asymmetry] = Field(default=None, json_schema_extra=absent_not_null_schema(),
-                                           description="Left out: no asymmetry")
+                                           description="Left out: symmetric peaks")
 
     _not_null = field_validator("asymmetry", mode="before")(absent_not_null)
 
@@ -314,7 +374,7 @@ class Broadening(CoreModel):
 
 
 class Instrument(CoreModel):
-    """The instrument: radiation, geometry, polarization, incident intensity, angular offset and broadening."""
+    """The instrument: radiation, geometry, polarization, incident intensity, corrections and peak shape."""
 
     description: Optional[str] = Field(default=None, json_schema_extra=absent_not_null_schema(),
                                        description="Free text, e.g. the beamline")
@@ -323,65 +383,39 @@ class Instrument(CoreModel):
     polarization: Polarization
     incident_intensity: P = Field(
         json_schema_extra=unit_schema(UNIT_ARBITRARY),
-        description="MAUD '_pd_proc_intensity_incident': the incident intensity I0, > 0, the scale of the whole "
-                    "pattern; MAUD moves it to keep the volume fractions normalised when they are refined")
-    two_theta_offset: Optional[P] = Field(
-        default=None, json_schema_extra=absent_not_null_schema(UNIT_DEG_2THETA),
-        description="MAUD 'Instrument disalignment' '_riet_par_2-theta_offset' c0: corrects the data's axis, "
-                    "2theta = 2theta_measured + c0 (the opposite sign to an offset added to calculated peak "
-                    "positions); left out: no angular calibration")
+        description="The scale of the whole pattern, > 0; each phase contributes by its volume_fraction "
+                    "(MAUD: _pd_proc_intensity_incident)")
+    corrections: Optional[Corrections] = Field(default=None, json_schema_extra=absent_not_null_schema(),
+                                               description="Left out: no corrections")
     broadening: Broadening
 
-    _not_null = field_validator("description", "two_theta_offset", mode="before")(absent_not_null)
+    _not_null = field_validator("description", "corrections", mode="before")(absent_not_null)
 
     @model_serializer(mode="wrap")
     def _omit_absent(self, handler):
-        return omit_absent(handler(self), self, ("description", "two_theta_offset"))
+        return omit_absent(handler(self), self, ("description", "corrections"))
 
     @model_validator(mode="after")
     def _maud_instrument(self) -> "Instrument":
-        raise_problems(type(self).__name__, _positive(
-            self.incident_intensity, ("incident_intensity",), "incident_intensity",
-            "an incident intensity is positive"))
-        return self
-
-
-# --- sample (MPD-52; MQ-51, MQ-84) ------------------------------------------------------
-
-
-class Displacement(CoreModel):
-    """MAUD's sample displacement z: peaks shift by z cos(theta) / (2R) rad (a quarter of the textbook 2s cos(theta)/R)."""
-
-    z: P = Field(json_schema_extra=unit_schema(UNIT_MILLIMETRE),
-                 description="MAUD '_riet_par_spec_displac_z': sample displacement z; positive moves peaks to "
-                             "higher 2theta; MAUD's z is 4 times the textbook displacement s")
-    goniometer_radius: CoreFloat = Field(
-        gt=0, json_schema_extra=unit_schema(UNIT_MILLIMETRE),
-        description="MAUD '_pd_instr_dist_src/samp': goniometer radius R, > 0, read only for the displacement")
-
-
-class Sample(CoreModel):
-    """MAUD's sample: one layer holding every phase, and an optional displacement."""
-
-    layer_thickness: P = Field(
-        json_schema_extra=unit_schema(UNIT_ANGSTROM),
-        description="MAUD '_riet_par_spec_layer_thickness': with 'Bragg-Brentano', every area is multiplied by "
-                    "1 - exp(-2 (mu/rho) t 1e-7 / sin(theta)), with mu/rho (cm^2/g) from the phases and no density, "
-                    "so t acts as the thickness times 10 / density; > 0; a large value (MAUD's default 1e7) "
-                    "saturates for most samples")
-    displacement: Optional[Displacement] = Field(default=None, json_schema_extra=absent_not_null_schema(),
-                                                 description="Left out: no displacement")
-
-    _not_null = field_validator("displacement", mode="before")(absent_not_null)
-
-    @model_serializer(mode="wrap")
-    def _omit_absent(self, handler):
-        return omit_absent(handler(self), self, ("displacement",))
-
-    @model_validator(mode="after")
-    def _maud_sample(self) -> "Sample":
-        raise_problems(type(self).__name__, _positive(self.layer_thickness, ("layer_thickness",), "layer_thickness",
-                                                      "a layer has a thickness"))
+        problems = _positive(self.incident_intensity, ("incident_intensity",), "incident_intensity",
+                             "an incident intensity is positive")
+        c = self.corrections
+        displaced = c is not None and c.sample_displacement is not None
+        radius = self.geometry.goniometer_radius
+        if displaced and radius is None:
+            problems.append(custom_error("maud_radius_needed", "corrections.sample_displacement needs the goniometer "
+                                         "radius: state geometry.goniometer_radius", ("geometry", "goniometer_radius"),
+                                         None))
+        elif radius is not None and not displaced:
+            problems.append(custom_error("maud_radius_unused", "geometry.goniometer_radius is read only for "
+                                         "corrections.sample_displacement, which this recipe does not use; leave it "
+                                         "out", ("geometry", "goniometer_radius"), radius))
+        if c is not None and c.absorption is not None and self.geometry.type != "Bragg-Brentano":
+            problems.append(custom_error(
+                "maud_absorption_geometry", "MAUD applies the sample layer's absorption only with 'Bragg-Brentano'; "
+                "with '{geometry}' it would have no effect: leave corrections.absorption out",
+                ("corrections", "absorption"), c.absorption.model_dump(), geometry=self.geometry.type))
+        raise_problems(type(self).__name__, problems)
         return self
 
 
@@ -389,18 +423,17 @@ class Sample(CoreModel):
 
 
 class BackgroundPeak(CoreModel):
-    """A MAUD background peak: a pseudo-Voigt added to the background, with no phase or instrument function."""
+    """A background peak: a pseudo-Voigt added to the background, not broadened by the instrument."""
 
     position: P = Field(json_schema_extra=unit_schema(UNIT_DEG_2THETA),
-                        description="MAUD '_riet_par_background_peak_2th': position, inside the fit window")
+                        description="Position, inside the fit window (MAUD: _riet_par_background_peak_2th)")
     area: P = Field(json_schema_extra=unit_schema(UNIT_ARBITRARY),
-                    description="MAUD '_riet_par_background_peak_height' (despite its name, the area)")
+                    description="Area (MAUD: _riet_par_background_peak_height)")
     hwhm: P = Field(json_schema_extra=unit_schema(UNIT_DEG_2THETA),
-                    description="MAUD '_riet_par_background_peak_hwhm': half width at half maximum, > 0 (MAUD uses "
-                                "its absolute value and skips a peak with 0)")
-    eta_lorentzian: P = Field(json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
-                              description="MAUD '_riet_par_background_peak_gaussian' (despite its name, the Lorentzian "
-                                          "fraction); MAUD does not bound it: above 1 the peak has a negative lobe")
+                    description="Half width at half maximum, > 0 (MAUD: _riet_par_background_peak_hwhm)")
+    eta: P = Field(json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
+                   description="Lorentzian fraction; MAUD does not bound it, and above 1 the peak has a negative lobe "
+                               "(MAUD: _riet_par_background_peak_gaussian)")
 
     @model_validator(mode="after")
     def _maud_background_peak(self) -> "BackgroundPeak":
@@ -410,19 +443,19 @@ class BackgroundPeak(CoreModel):
 
 
 class Background(CoreModel):
-    """Background: a polynomial (power series or Chebyshev, one of them) and background peaks; at least one part.
+    """Background: one polynomial (a power series or a Chebyshev series) and background peaks; at least one part.
 
-    MAUD evaluates both polynomials at the raw 2theta in degrees (the Chebyshev one is not mapped onto the fit
-    window as is usual elsewhere).
+    MAUD evaluates both polynomials at the measured 2theta in degrees.
     """
 
     power_series: Optional[list[P]] = Field(
         default=None, min_length=1, json_schema_extra=absent_not_null_schema(UNIT_ARBITRARY),
-        description="MAUD '_riet_par_background_pol': b_k of sum_k b_k (2theta)^k, 2theta in degrees, b_0 first")
+        description="Coefficients b_k of sum_k b_k (2theta)^k, 2theta in degrees, b_0 first "
+                    "(MAUD: _riet_par_background_pol)")
     chebyshev: Optional[ChebyshevBackground] = Field(
         default=None, json_schema_extra=absent_not_null_schema(),
-        description="MAUD '_riet_par_background_pol' with '_riet_chebyshev_polynomial_background' true: c_k of "
-                    "sum_k c_k T_k(2theta), 2theta in degrees, at most 14 terms")
+        description="Coefficients c_k of sum_k c_k T_k(2theta), 2theta in degrees (not mapped onto the fit window), "
+                    "at most 14 terms (MAUD: _riet_par_background_pol, Chebyshev)")
     peaks: Optional[list[BackgroundPeak]] = Field(default=None, min_length=1,
                                                   json_schema_extra=absent_not_null_schema())
 
@@ -455,31 +488,42 @@ class Background(CoreModel):
             return []
         return [StructuredWarning(
             code="maud_chebyshev_raw_two_theta",
-            message=("MAUD evaluates its Chebyshev background at the raw 2theta in degrees, not over the fit "
+            message=("MAUD evaluates its Chebyshev background at the measured 2theta in degrees, not over the fit "
                      "window as is usual: the coefficients are not comparable with other Chebyshev backgrounds, "
                      "and high-order terms are poorly determined (it spans the same polynomials as a power series "
                      "of the same length)"),
             field_path="chebyshev")]
 
 
-# --- phase (MPD-41, MPD-42, MPD-45, MPD-57, MPD-62) ---------------------------------------
+# --- phase (MPD-41, MPD-42, MPD-45, MPD-57, MPD-67) ---------------------------------------
 
 
-class SizeStrain(CoreModel):
-    """MAUD's 'Delft' isotropic size-strain model."""
+class PeakBroadening(CoreModel):
+    """Sample broadening: one model for size and strain; a part left out is not modelled."""
 
-    model: Literal["isotropic"] = Field(description="MAUD '_riet_size_strain_model' 'Delft', "
-                                                    "'_riet_sizestrain_sym_model' 'Isotropic'")
-    crystallite_size: P = Field(
-        json_schema_extra=unit_schema(UNIT_ANGSTROM),
-        description="MAUD '_riet_par_cryst_size', > 0: its Lorentzian FWHM is (2/sqrt(pi)) lambda / (D cos(theta)) "
-                    "rad, so MAUD's D is sqrt(pi) (1.77) times the size of the usual integral-breadth relation")
-    rms_microstrain: P = Field(json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
-                               description="MAUD '_riet_par_rs_microstrain': r.m.s. strain, >= 0 (Gaussian FWHM "
-                                           "4.71 strain tan(theta) rad)")
+    model: Literal["isotropic"] = Field(description="The same broadening in every direction, for size and strain "
+                                                    "together (MAUD: size-strain model 'Isotropic', 'Delft' "
+                                                    "line broadening)")
+    crystallite_size: Optional[P] = Field(
+        default=None, json_schema_extra=absent_not_null_schema(UNIT_ANGSTROM),
+        description="Volume-weighted crystallite size, > 0, with no crystal shape assumed. MAUD's value is sqrt(pi) "
+                    "(1.77) times the size the usual integral-breadth relation gives for the same peaks. Left out: "
+                    "no size broadening (MAUD: _riet_par_cryst_size)")
+    rms_microstrain: Optional[P] = Field(
+        default=None, json_schema_extra=absent_not_null_schema(UNIT_DIMENSIONLESS),
+        description="Root-mean-square microstrain, >= 0. Left out: no strain broadening "
+                    "(MAUD: _riet_par_rs_microstrain)")
+
+    _not_null = field_validator("crystallite_size", "rms_microstrain", mode="before")(absent_not_null)
+
+    @model_serializer(mode="wrap")
+    def _omit_absent(self, handler):
+        return omit_absent(handler(self), self, ("crystallite_size", "rms_microstrain"))
 
     @model_validator(mode="after")
-    def _maud_size_strain(self) -> "SizeStrain":
+    def _maud_peak_broadening(self) -> "PeakBroadening":
+        if self.crystallite_size is None and self.rms_microstrain is None:
+            raise ValueError("peak_broadening states nothing; leave the block out for no sample broadening")
         problems = _positive(self.crystallite_size, ("crystallite_size",), "crystallite_size",
                              "a crystallite has a size")
         problems += _positive(self.rms_microstrain, ("rms_microstrain",), "rms_microstrain",
@@ -489,34 +533,46 @@ class SizeStrain(CoreModel):
 
 
 class MaudMarchDollase(MarchDollase[RefinableParameter]):
-    """MAUD's 'March-Dollase' texture with one component: T = (b + w P(r)) / (b + w), P averaged over the
-    equivalents of hkl; the random fraction is b / (b + w). MAUD uses the absolute values of b, w and r."""
+    """March-Dollase texture with one component: the random part b and the component's weight w.
 
-    random_weight: P = Field(json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
-                             description="MAUD '_rita_odf_background' b: the weight of the random part, >= 0")
-    texture_weight: P = Field(json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
-                              description="MAUD '_riet_par_pref_or_wgt' w: the weight of the textured part, >= 0")
+    The fraction of randomly oriented crystallites is b / (b + w); with one component only that ratio matters.
+    """
+
+    random_value: P = Field(json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
+                            description="Weight b of the randomly oriented part, >= 0 (MAUD: 'Texture random value', "
+                                        "_rita_odf_background)")
+    component_weight: P = Field(json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
+                                description="Weight w of the textured component, >= 0 (MAUD: 'weight of the M-D "
+                                            "component', _riet_par_pref_or_wgt)")
 
     @model_validator(mode="after")
     def _maud_march_dollase(self) -> "MaudMarchDollase":
-        problems = _positive(self.random_weight, ("random_weight",), "random_weight",
+        problems = _positive(self.random_value, ("random_value",), "random_value",
                              "MAUD would use its absolute value", allow_zero=True)
-        problems += _positive(self.texture_weight, ("texture_weight",), "texture_weight",
+        problems += _positive(self.component_weight, ("component_weight",), "component_weight",
                               "MAUD would use its absolute value", allow_zero=True)
-        if not problems and self.random_weight.value + self.texture_weight.value <= 0:
-            problems.append(custom_error("maud_march_dollase_weights", "random_weight + texture_weight must be > 0",
-                                         ("texture_weight",), self.texture_weight.model_dump()))
-        if self.random_weight.refine_flag and self.texture_weight.refine_flag:
+        if not problems and self.random_value.value + self.component_weight.value <= 0:
+            problems.append(custom_error("maud_march_dollase_weights", "random_value + component_weight must be > 0",
+                                         ("component_weight",), self.component_weight.model_dump()))
+        if self.random_value.refine_flag and self.component_weight.refine_flag:
             problems.append(custom_error(
-                "maud_march_dollase_weights", "only the ratio random_weight / texture_weight changes the pattern, so "
-                "they cannot both be refined; refine at most one", ("texture_weight",),
-                self.texture_weight.model_dump()))
+                "maud_march_dollase_weights", "with one component only the ratio random_value / component_weight "
+                "changes the pattern, so they cannot both be refined; refine at most one", ("component_weight",),
+                self.component_weight.model_dump()))
         raise_problems(type(self).__name__, problems)
         return self
 
 
-# MaudPhase's rules: MPD-42 (settings), MPD-63 (elements and ions), MPD-41 and MPD-57 (Uaniso). The class
-# docstring is the phase's public description (the JSON Schema and the field tables): no private ids there.
+def _one_fixed() -> RefinableParameter:
+    return RefinableParameter.model_validate([1.0, False])
+
+
+#: MAUD's built-in d-spacing limits of a phase (MPD-48; ``Phase.java:2061-2064``): 0 is no lower limit.
+D_SPACING_DEFAULTS = {"d_spacing_min": 0.0, "d_spacing_max": 5000.0}
+
+
+# MaudPhase's rules: MPD-42 (settings), MPD-63 (elements and ions), MPD-41 and MPD-57 (Uaniso), MPD-67 (fields). The
+# class docstring is the phase's public description (the JSON Schema and the field tables): no private ids there.
 class MaudPhase(Phase[RefinableParameter]):
     """A maud phase: core's space group, cell and atoms, plus MAUD's phase fields.
 
@@ -525,32 +581,36 @@ class MaudPhase(Phase[RefinableParameter]):
     """
 
     volume_fraction: P = Field(
-        json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
-        description="MAUD '_pd_phase_atom_%' (the phase's fraction in the sample layer), >= 0; one phase: 1, fixed")
-    size_strain: SizeStrain
+        default_factory=_one_fixed, json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
+        description="The phase's share of the sample volume, >= 0; MAUD reports weight % from it and the phases' "
+                    "densities. Required with several phases; with one it may be left out (1, fixed) "
+                    "(MAUD: _pd_phase_atom_%)")
+    peak_broadening: Optional[PeakBroadening] = Field(default=None, json_schema_extra=absent_not_null_schema(),
+                                                      description="Left out: no sample broadening")
     preferred_orientation: Optional[MaudMarchDollase] = Field(
         default=None, json_schema_extra=absent_not_null_schema(),
-        description="MAUD 'March-Dollase' with one component: hkl ('_riet_hkl_orient_plane_h/_k/_l', fixed), ratio r "
-                    "('_riet_par_pref_or_coef', r < 1 enhances reflections along hkl) and the weights b and w; left "
-                    "out: no texture")
+        description="March-Dollase texture: hkl (fixed), ratio r (r < 1 enhances reflections along hkl) and the "
+                    "weights b and w (MAUD: 'March-Dollase', _riet_par_pref_or_coef); left out: no texture")
     scattering_types: Optional[dict[str, str]] = Field(
         default=None, json_schema_extra=absent_not_null_schema(),
-        description="Ionic X-ray scattering types by atom label, CIF spelling ('La3+', 'O2-'), which MAUD reads as "
-                    "written; an atom left out scatters as the neutral element; only ions in MAUD's table, and none "
-                    "with refinement_controls.use_xraylib")
+        description="Ionic X-ray scattering types by atom label, CIF spelling ('La3+', 'O2-'); an atom left out "
+                    "scatters as the neutral element; only ions in MAUD's table, and none with "
+                    "refinement_controls.use_xraylib")
     d_spacing_min: CoreFloat = Field(
-        default=0.0, ge=0, json_schema_extra=unit_schema(UNIT_ANGSTROM),
-        description="MAUD '_refine_ls_d_res_low': reflections with smaller d are not computed; 0 = no limit "
-                    "(MAUD's default)")
+        default=D_SPACING_DEFAULTS["d_spacing_min"], ge=0, json_schema_extra=unit_schema(UNIT_ANGSTROM),
+        description="Reflections with a smaller d are not computed; 0 is no limit. Left out: MAUD's default 0, with a "
+                    "warning (MAUD: _refine_ls_d_res_low)")
     d_spacing_max: CoreFloat = Field(
-        default=5000.0, gt=0, json_schema_extra=unit_schema(UNIT_ANGSTROM),
-        description="MAUD '_refine_ls_d_res_high': reflections with larger d are not computed (MAUD's default 5000)")
+        default=D_SPACING_DEFAULTS["d_spacing_max"], gt=0, json_schema_extra=unit_schema(UNIT_ANGSTROM),
+        description="Reflections with a larger d are not computed. Left out: MAUD's default 5000, with a warning "
+                    "(MAUD: _refine_ls_d_res_high)")
 
-    _maud_not_null = field_validator("preferred_orientation", "scattering_types", mode="before")(absent_not_null)
+    _maud_not_null = field_validator("peak_broadening", "preferred_orientation", "scattering_types",
+                                     mode="before")(absent_not_null)
 
     @model_serializer(mode="wrap")
     def _maud_omit_absent(self, handler):
-        return omit_absent(handler(self), self, ("preferred_orientation", "scattering_types"))
+        return omit_absent(handler(self), self, ("peak_broadening", "preferred_orientation", "scattering_types"))
 
     @field_validator("space_group")
     @classmethod
@@ -584,44 +644,58 @@ class MaudPhase(Phase[RefinableParameter]):
 # --- payload and recipe ---------------------------------------------------------------------
 
 
-# MPD-25, MPD-48: the controls default to MAUD's own values. (Docstrings of models are public descriptions.)
-class RefinementControls(CoreModel):
-    """How MAUD refines. ``iterations`` is stated; every other control has MAUD's own default."""
+#: MAUD's built-in values of the settings a recipe may leave out (MPD-48): left out, a
+#: setting takes this value with a warning (MPD-68).
+SETTING_DEFAULTS = {
+    "marquardt_lambda": 0.01, "derivative_step": 0.0005, "double_derivative": False, "precision": 1e-8,
+    "peak_cutoff": 30.0, "minimized_quantity": "WgtSS", "use_modified_intensity_for_statistics": True,
+    "use_xraylib": False, "xraylib_max_energy_kev": 100.0, "miller_index_max": 100,
+}
 
-    iterations: CoreInt = Field(ge=0, description="Least-squares iterations (the '.ins' count); 0 = compute only, "
-                                                  "nothing refined")
-    marquardt_lambda: CoreFloat = Field(default=0.01, ge=0, description="MAUD '_riet_refine_ls_lambda': Marquardt's "
-                                                                        "starting lambda (MAUD's default 0.01)")
-    derivative_step: CoreFloat = Field(default=0.0005, gt=0,
-                                       description="MAUD '_riet_refine_ls_derivative_step': relative step of the "
-                                                   "numerical derivatives (MAUD's default 0.0005)")
-    double_derivative: StrictBool = Field(default=False,
-                                          description="MAUD '_riet_refine_ls_double_derivative': two-sided numerical "
-                                                      "derivatives (MAUD's default false)")
-    precision: CoreFloat = Field(default=1e-8, gt=0,
-                                 description="MAUD '_riet_refine_ls_precision': the convergence test and the lambda "
-                                             "floor (MAUD's default 1e-8)")
-    peak_cutoff: CoreFloat = Field(default=30.0, gt=0,
-                                   description="MAUD '_pd_proc_ls_peak_cutoff': peaks are computed within this many "
-                                               "half widths (MAUD's default 30)")
+
+# MPD-48, MPD-68: every setting but iterations defaults to MAUD's own value, with a warning when left out.
+class RefinementControls(CoreModel):
+    """How MAUD refines. ``iterations`` is required; any other setting left out takes MAUD's own value, with a
+    warning."""
+
+    iterations: CoreInt = Field(ge=0, description="Least-squares iterations; 0 computes the pattern and refines "
+                                                  "nothing")
+    marquardt_lambda: CoreFloat = Field(default=SETTING_DEFAULTS["marquardt_lambda"], ge=0,
+                                        description="Starting Marquardt damping factor (MAUD's default 0.01) "
+                                                    "(MAUD: _riet_refine_ls_lambda)")
+    derivative_step: CoreFloat = Field(default=SETTING_DEFAULTS["derivative_step"], gt=0,
+                                       description="Relative step of the numerical derivatives (MAUD's default 0.0005) "
+                                                   "(MAUD: _riet_refine_ls_derivative_step)")
+    double_derivative: StrictBool = Field(default=SETTING_DEFAULTS["double_derivative"],
+                                          description="Two-sided numerical derivatives (MAUD's default false) "
+                                                      "(MAUD: _riet_refine_ls_double_derivative)")
+    precision: CoreFloat = Field(default=SETTING_DEFAULTS["precision"], gt=0,
+                                 description="Relative change below which a parameter counts as converged (MAUD's "
+                                             "default 1e-8) (MAUD: _riet_refine_ls_precision)")
+    peak_cutoff: CoreFloat = Field(default=SETTING_DEFAULTS["peak_cutoff"], gt=0,
+                                   description="Peaks are computed within this many half widths of their position "
+                                               "(MAUD's default 30) (MAUD: _pd_proc_ls_peak_cutoff)")
     minimized_quantity: Literal["WgtSS", "Rwp"] = Field(
-        default="WgtSS", description="MAUD '_refine_ls_weighting_scheme': the quantity least squares minimizes, the "
-                                     "weighted sum of squares or Rwp (MAUD's default 'WgtSS')")
+        default=SETTING_DEFAULTS["minimized_quantity"],
+        description="What least squares minimizes: 'WgtSS', the weighted sum of squared residuals (MAUD's default), "
+                    "or 'Rwp' (MAUD: _refine_ls_weighting_scheme)")
     use_modified_intensity_for_statistics: StrictBool = Field(
-        default=True, description="MAUD preference 'testing.useIntensityModifiedForStatistic': MAUD's objective and "
-                                  "statistics use the absolute value of each intensity (MAUD's default true)")
+        default=SETTING_DEFAULTS["use_modified_intensity_for_statistics"],
+        description="MAUD fits and reports statistics on the absolute value of each intensity (MAUD's default true) "
+                    "(MAUD preference: testing.useIntensityModifiedForStatistic)")
     use_xraylib: StrictBool = Field(
-        default=False, description="MAUD preference 'atomProperties.useXrayLib': MAUD's atomic data source for f0, "
-                                   "f', f'' and absorption, xraylib (true) or its built-in tables (false, MAUD's "
-                                   "default); with xraylib MAUD computes every atom as neutral")
+        default=SETTING_DEFAULTS["use_xraylib"],
+        description="Atomic data (form factors, anomalous scattering, absorption) from xraylib instead of MAUD's "
+                    "built-in tables (MAUD's default false); xraylib computes every atom as neutral "
+                    "(MAUD preference: atomProperties.useXrayLib)")
     xraylib_max_energy_kev: CoreFloat = Field(
-        default=100.0, gt=XRAYLIB_MIN_ENERGY_KEV, json_schema_extra=unit_schema(UNIT_KEV),
-        description="MAUD preference 'atomProperties.maxEnergyInKeV': the top of the 0.1 keV grid on which xraylib's "
-                    "values are read, used only with use_xraylib (MAUD's default 100); every line must lie on the "
-                    "grid")
-    miller_index_max: CoreInt = Field(default=100, ge=1,
-                                      description="MAUD preference 'millerIndices.maxValue': the largest Miller index "
-                                                  "MAUD generates (MAUD's default 100)")
+        default=SETTING_DEFAULTS["xraylib_max_energy_kev"], gt=XRAYLIB_MIN_ENERGY_KEV,
+        json_schema_extra=unit_schema(UNIT_KEV),
+        description="The highest energy xraylib's values are tabulated for, used only with use_xraylib; every line "
+                    "must lie below it (MAUD's default 100) (MAUD preference: atomProperties.maxEnergyInKeV)")
+    miller_index_max: CoreInt = Field(default=SETTING_DEFAULTS["miller_index_max"], ge=1,
+                                      description="The largest Miller index MAUD generates (MAUD's default 100) "
+                                                  "(MAUD preference: millerIndices.maxValue)")
 
 
 class RietveldPayload(CoreModel):
@@ -631,7 +705,6 @@ class RietveldPayload(CoreModel):
     fit_range: Optional[FitRange] = Field(default=None, json_schema_extra=absent_not_null_schema(),
                                           description="Left out: the data's weighted points, end to end")
     instrument: Instrument
-    sample: Sample
     background: Optional[Background] = Field(default=None, json_schema_extra=absent_not_null_schema(),
                                              description="Left out: no background")
     phases: dict[CoreName, MaudPhase] = Field(min_length=1, json_schema_extra=name_keyed)
@@ -678,24 +751,29 @@ class RietveldPayload(CoreModel):
             tth=f"{self.xrd_data.tth[i]:g}") for i in bad[:20]]
 
     def _scale_carriers(self) -> list[InitErrorDetails]:
-        """MPD-45: one scale carrier, MAUD's own wizard rule (``Layer.java:1178-1194``)."""
+        """MPD-45: one scale carrier, MAUD's own wizard rule (``Layer.java:1178-1194``); MPD-67: a fraction may be
+        left out only with one phase."""
         i0 = self.instrument.incident_intensity
-        free = [name for name, phase in self.phases.items() if phase.volume_fraction.refine_flag]
         problems = []
         if len(self.phases) == 1:
             name, phase = next(iter(self.phases.items()))
             v = phase.volume_fraction
             if v.value != 1.0 or v.refine_flag:
                 problems.append(custom_error(
-                    "maud_scale", "with one phase the volume fraction is 1, fixed: the incident intensity carries "
-                    "the scale", ("phases", name, "volume_fraction"), v.model_dump()))
+                    "maud_scale", "with one phase the volume fraction is 1, fixed (or left out): the incident "
+                    "intensity carries the scale", ("phases", name, "volume_fraction"), v.model_dump()))
             return problems
+        for name, phase in self.phases.items():
+            if "volume_fraction" not in phase.model_fields_set:
+                problems.append(custom_error(
+                    "maud_volume_fraction_needed", "with several phases each states its volume_fraction",
+                    ("phases", name, "volume_fraction"), None))
+        free = [name for name, phase in self.phases.items() if phase.volume_fraction.refine_flag]
         if free and len(free) != len(self.phases):
             problems.append(custom_error(
                 "maud_scale", "refine every phase's volume fraction (with incident_intensity fixed) or none of them: "
-                "MAUD renormalizes the fractions, so a subset has no unique solution", ("phases", free[0],
-                                                                                        "volume_fraction"),
-                self.phases[free[0]].volume_fraction.model_dump()))
+                "MAUD renormalizes the fractions, so a subset has no unique solution",
+                ("phases", free[0], "volume_fraction"), self.phases[free[0]].volume_fraction.model_dump()))
         elif free and i0.refine_flag:
             problems.append(custom_error(
                 "maud_scale", "incident_intensity and the volume fractions carry the same scale: refine the "
@@ -734,17 +812,30 @@ class RietveldPayload(CoreModel):
         return problems
 
     def warnings(self) -> list[StructuredWarning]:
-        """MPD-51: MAUD's built-in anomalous-scattering table ends at 30 keV and is extrapolated beyond it."""
-        if self.refinement_controls.use_xraylib:
-            return []
-        return [StructuredWarning(
-            code="maud_anomalous_extrapolated",
-            message=(f"line {i} ({line.wavelength:g} angstrom, {HC_KEV_ANGSTROM / line.wavelength:.4g} keV) is above "
-                     "30 keV: MAUD's built-in anomalous-scattering table (Henke) ends there and MAUD extrapolates "
-                     "f' and f'' linearly beyond it, which can be far off (even a negative f''); "
-                     "refinement_controls.use_xraylib selects xraylib's values instead"),
-            field_path=f"instrument.radiation.{i}.wavelength")
-            for i, line in enumerate(self.instrument.radiation) if line.wavelength < HENKE_TABLE_END_ANGSTROM]
+        """MPD-68: the settings left out, with MAUD's values; MPD-51: f', f'' extrapolated above 30 keV."""
+        found = []
+        rc = self.refinement_controls
+        defaulted = [f"refinement_controls.{k} = {getattr(rc, k)!r}" for k in SETTING_DEFAULTS
+                     if k not in rc.model_fields_set]
+        for name, phase in self.phases.items():
+            defaulted += [f"phases.{name}.{k} = {getattr(phase, k)!r}" for k in D_SPACING_DEFAULTS
+                          if k not in phase.model_fields_set]
+        if defaulted:
+            found.append(StructuredWarning(
+                code="maud_settings_default_applied",
+                message=("MAUD's own values applied to the settings the recipe leaves out: " + "; ".join(defaulted)
+                         + ". The output recipe states them"),
+                field_path="refinement_controls"))
+        if not rc.use_xraylib:
+            found += [StructuredWarning(
+                code="maud_anomalous_extrapolated",
+                message=(f"line {i} ({line.wavelength:g} angstrom, {HC_KEV_ANGSTROM / line.wavelength:.4g} keV) is "
+                         "above 30 keV: MAUD's built-in anomalous-scattering table ends there and MAUD extrapolates "
+                         "f' and f'' linearly beyond it, which can be far off (even a negative f''); "
+                         "refinement_controls.use_xraylib selects xraylib's values instead"),
+                field_path=f"instrument.radiation.{i}.wavelength")
+                for i, line in enumerate(self.instrument.radiation) if line.wavelength < HENKE_TABLE_END_ANGSTROM]
+        return found
 
 
 class MaudRietveldRecipe(EngineRecipe):

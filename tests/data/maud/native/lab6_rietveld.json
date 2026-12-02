@@ -12316,44 +12316,43 @@
     "type": "Bragg-Brentano"
    },
    "polarization": {
-    "ratio": 0.98,
-    "norm_angle": 0.0,
+    "degree_of_polarization": 0.98,
+    "polarization_plane_angle": 0.0,
     "monochromator_two_theta": 0.0
    },
    "incident_intensity": [
     1.0,
     true
    ],
-   "two_theta_offset": [
-    0.0,
-    false
-   ],
-   "broadening": {
-    "caglioti_W": [
-     0.0002,
-     true
-    ],
-    "caglioti_V": [
+   "corrections": {
+    "two_theta_offset": [
      0.0,
      false
-    ],
-    "caglioti_U": [
-     0.002,
-     true
-    ],
-    "eta_lorentzian": [
-     [
-      0.3,
-      true
-     ]
     ]
+   },
+   "broadening": {
+    "peak_type": "caglioti_pseudo_voigt",
+    "parameters": {
+     "U": [
+      0.002,
+      true
+     ],
+     "V": [
+      0.0,
+      false
+     ],
+     "W": [
+      0.0002,
+      true
+     ],
+     "eta": [
+      [
+       0.3,
+       true
+      ]
+     ]
+    }
    }
-  },
-  "sample": {
-   "layer_thickness": [
-    10000000.0,
-    false
-   ]
   },
   "background": {
    "power_series": [
@@ -12452,11 +12451,7 @@
       ]
      }
     },
-    "volume_fraction": [
-     1.0,
-     false
-    ],
-    "size_strain": {
+    "peak_broadening": {
      "model": "isotropic",
      "crystallite_size": [
       1000.0,

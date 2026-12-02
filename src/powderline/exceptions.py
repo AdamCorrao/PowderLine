@@ -200,6 +200,7 @@ WARNING_CODES: Mapping[str, WarningCode] = MappingProxyType({
     "easydiffraction_position_translated": WarningCode("easydiffraction", "warning"),
     "easydiffraction_crysfml_start_dependent": WarningCode("easydiffraction", "warning"),
     # maud
+    "maud_settings_default_applied": WarningCode("maud", "warning"),
     "maud_chebyshev_raw_two_theta": WarningCode("maud", "warning"),
     "maud_anomalous_extrapolated": WarningCode("maud", "warning"),
 })

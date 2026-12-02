@@ -28,9 +28,7 @@ ENGINE_PHASES: list[tuple[str, str, type, dict]] = [
      {"scale": [1e-6, False, None, None]}),
     ("powderline.gateways.easydiffraction.schema", "EasydiffractionPhase", BoundedRefinableParameter,
      {"scale": [1e-6, False, None, None]}),
-    ("powderline.gateways.maud.schema", "MaudPhase", RefinableParameter,
-     {"volume_fraction": [1.0, False],
-      "size_strain": {"model": "isotropic", "crystallite_size": [1000.0, False], "rms_microstrain": [0.0, False]}}),
+    ("powderline.gateways.maud.schema", "MaudPhase", RefinableParameter, {}),
 ]
 
 

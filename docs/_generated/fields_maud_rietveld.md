@@ -6,72 +6,75 @@
 |---|---|---|---|---|---|
 | `payload.xrd_data` | core | xrd_data (core block) |  | yes | Measured pattern: 2theta, intensity, weights. |
 | `payload.fit_range` | core | fit_range (core block) | `degree 2theta` | no | Left out: the data's weighted points, end to end |
-| `payload.instrument` | engine | block |  | yes | The instrument: radiation, geometry, polarization, incident intensity, angular offset and broadening. |
+| `payload.instrument` | engine | block |  | yes | The instrument: radiation, geometry, polarization, incident intensity, corrections and peak shape. |
 | `payload.instrument.description` | engine | string |  | no | Free text, e.g. the beamline |
 | `payload.instrument.radiation` | engine | list of RadiationLine |  | yes | The emission lines (X-ray), at least one |
-| `payload.instrument.radiation[]` | engine | block |  | yes | One X-ray emission line (MAUD radiation `'X-ray'`): wavelength and its intensity weight. |
-| `payload.instrument.radiation[].wavelength` | engine | number | `angstrom` | yes | MAUD '_diffrn_radiation_wavelength': wavelength, > 0 |
-| `payload.instrument.radiation[].weight` | engine | number | `dimensionless` | yes | MAUD '_diffrn_radiation_wavelength_wt': the line's intensity weight, > 0, an absolute multiplier (MAUD does not normalise the weights) |
-| `payload.instrument.geometry` | engine | block |  | yes | MAUD's instrument geometry (`_pd_instr_geometry`); the measurement is always 'Theta-2Theta'. |
-| `payload.instrument.geometry.type` | engine | `"Bragg-Brentano"` \| `"Debye-Scherrer"` |  | yes | MAUD '_pd_instr_geometry'. 'Bragg-Brentano' uses the Lorentz factor 1/(sin^2 theta cos theta) and the sample layer's absorption; 'Debye-Scherrer' uses MAUD's own factor, 2 cos(theta/2) cos(theta) times the textbook one |
-| `payload.instrument.polarization` | engine | block |  | yes | MAUD's polarization: Ph = 2[(P* cos^2 psi + sin^2 psi) Pm cos^2 2theta + P* sin^2 psi + cos^2 psi] / (1 + P*), P* = (1 - p)/(1 + p), Pm = cos^2(monochromator 2theta). Fixed values. Not halved: p = 0 gives 1 + Pm cos^2 2theta. |
-| `payload.instrument.polarization.ratio` | engine | number | `dimensionless` | yes | MAUD '_diffrn_radiation_polarisn_ratio': degree of linear polarization p, 0..1 (MAUD clips values outside without a message); 0 = unpolarized |
-| `payload.instrument.polarization.norm_angle` | engine | number | `degree` | yes | MAUD '_diffrn_radiation_polarisn_norm': angle psi of the polarization plane |
-| `payload.instrument.polarization.monochromator_two_theta` | engine | number | `degree` | yes | MAUD '_pd_instr_2theta_monochr_post': 2theta of the monochromator, 0 <= value < 180; 0 = none |
-| `payload.instrument.incident_intensity` | engine | `[value, flag]` | `arbitrary` | yes | MAUD '_pd_proc_intensity_incident': the incident intensity I0, > 0, the scale of the whole pattern; MAUD moves it to keep the volume fractions normalised when they are refined |
-| `payload.instrument.two_theta_offset` | engine | `[value, flag]` | `degree 2theta` | no | MAUD 'Instrument disalignment' '_riet_par_2-theta_offset' c0: corrects the data's axis, 2theta = 2theta_measured + c0 (the opposite sign to an offset added to calculated peak positions); left out: no angular calibration |
-| `payload.instrument.broadening` | engine | block |  | yes | MAUD's 'Caglioti PV' instrument function: a pseudo-Voigt with one FWHM for both parts (not TCH). |
-| `payload.instrument.broadening.caglioti_W` | engine | `[value, flag]` | `degree^2` | yes | MAUD '_riet_par_caglioti_value', first row: W (constant term of FWHM^2) |
-| `payload.instrument.broadening.caglioti_V` | engine | `[value, flag]` | `degree^2` | yes | MAUD '_riet_par_caglioti_value', second row: V (tan(theta) term) |
-| `payload.instrument.broadening.caglioti_U` | engine | `[value, flag]` | `degree^2` | yes | MAUD '_riet_par_caglioti_value', third row: U (tan^2(theta) term) |
-| `payload.instrument.broadening.eta_lorentzian` | engine | list of `[value, flag]` | `dimensionless` | yes | MAUD '_riet_par_gaussian_value' (despite its name, the Lorentzian fraction): the coefficients of a polynomial in 2theta (degrees), constant first; MAUD clips eta to [0, 1] |
-| `payload.instrument.broadening.asymmetry` | engine | block |  | no | Left out: no asymmetry |
-| `payload.instrument.broadening.asymmetry.value` | engine | `[value, flag]` | `dimensionless` | yes | MAUD '_riet_par_asymmetry_value': the tail's decay (times tan(theta) with tan_dependence); 0 switches the asymmetry off |
-| `payload.instrument.broadening.asymmetry.truncation` | engine | number | `degree` | yes | MAUD '_riet_par_asymmetry_truncation': where the tail is cut, >= 0; 0 switches the asymmetry off |
-| `payload.instrument.broadening.asymmetry.tan_dependence` | engine | boolean |  | yes | MAUD '_riet_asymmetry_tan_dep': the decay is multiplied by tan(theta) |
-| `payload.sample` | engine | block |  | yes | MAUD's sample: one layer holding every phase, and an optional displacement. |
-| `payload.sample.layer_thickness` | engine | `[value, flag]` | `angstrom` | yes | MAUD '_riet_par_spec_layer_thickness': with 'Bragg-Brentano', every area is multiplied by 1 - exp(-2 (mu/rho) t 1e-7 / sin(theta)), with mu/rho (cm^2/g) from the phases and no density, so t acts as the thickness times 10 / density; > 0; a large value (MAUD's default 1e7) saturates for most samples |
-| `payload.sample.displacement` | engine | block |  | no | Left out: no displacement |
-| `payload.sample.displacement.z` | engine | `[value, flag]` | `millimetre` | yes | MAUD '_riet_par_spec_displac_z': sample displacement z; positive moves peaks to higher 2theta; MAUD's z is 4 times the textbook displacement s |
-| `payload.sample.displacement.goniometer_radius` | engine | number | `millimetre` | yes | MAUD '_pd_instr_dist_src/samp': goniometer radius R, > 0, read only for the displacement |
+| `payload.instrument.radiation[]` | engine | block |  | yes | One X-ray emission line: its wavelength and its intensity weight. |
+| `payload.instrument.radiation[].wavelength` | engine | number | `angstrom` | yes | Wavelength, > 0 (MAUD: _diffrn_radiation_wavelength) |
+| `payload.instrument.radiation[].weight` | engine | number | `dimensionless` | yes | Relative intensity of the line, > 0, e.g. 1.0 and 0.5 for K-alpha1 and K-alpha2; MAUD multiplies by it as written, without normalising the lines (MAUD: _diffrn_radiation_wavelength_wt) |
+| `payload.instrument.geometry` | engine | block |  | yes | The diffractometer: its geometry and, for a sample displacement, its radius. The measurement is theta-2theta. |
+| `payload.instrument.geometry.type` | engine | `"Bragg-Brentano"` \| `"Debye-Scherrer"` |  | yes | Diffraction geometry. The two use different Lorentz factors; see the MAUD engine page (MAUD: _pd_instr_geometry) |
+| `payload.instrument.geometry.goniometer_radius` | engine | number | `millimetre` | no | Goniometer radius, > 0; required with corrections.sample_displacement, else left out (MAUD: _pd_instr_dist_src/samp) |
+| `payload.instrument.polarization` | engine | block |  | yes | The polarization correction (always applied: an unpolarized beam is degree_of_polarization 0). Fixed values. |
+| `payload.instrument.polarization.degree_of_polarization` | engine | number | `dimensionless` | yes | Degree of linear polarization of the incident beam, 0 to 1: 0 for an unpolarized beam (a laboratory tube without monochromator), close to 1 for synchrotron radiation (MAUD: _diffrn_radiation_polarisn_ratio) |
+| `payload.instrument.polarization.polarization_plane_angle` | engine | number | `degree` | yes | Angle between the polarization's perpendicular component and the diffraction plane, as CIF defines it (MAUD: _diffrn_radiation_polarisn_norm) |
+| `payload.instrument.polarization.monochromator_two_theta` | engine | number | `degree` | yes | 2theta of a diffracted-beam monochromator, 0 <= value < 180; 0 for none (MAUD: _pd_instr_2theta_monochr_post) |
+| `payload.instrument.incident_intensity` | engine | `[value, flag]` | `arbitrary` | yes | The scale of the whole pattern, > 0; each phase contributes by its volume_fraction (MAUD: _pd_proc_intensity_incident) |
+| `payload.instrument.corrections` | engine | block |  | no | Left out: no corrections |
+| `payload.instrument.corrections.two_theta_offset` | engine | `[value, flag]` | `degree 2theta` | no | Zero offset c0: MAUD corrects the measured axis, 2theta = 2theta_measured + c0, so peaks appear at 2theta_calculated - c0 (the opposite sign to a zero added to calculated positions) (MAUD: 'Instrument disalignment', _riet_par_2-theta_offset) |
+| `payload.instrument.corrections.sample_displacement` | engine | `[value, flag]` | `millimetre` | no | Sample displacement as MAUD defines it, positive toward higher 2theta: 4 times the usual displacement s (see the MAUD engine page); needs geometry.goniometer_radius (MAUD: _riet_par_spec_displac_z) |
+| `payload.instrument.corrections.absorption` | engine | block |  | no | Absorption by a sample layer of finite thickness; 'Bragg-Brentano' only. Left out: no absorption correction |
+| `payload.instrument.corrections.absorption.model` | engine | `"sample_layer"` |  | yes | A flat sample layer (MAUD: the sample's layer) |
+| `payload.instrument.corrections.absorption.layer_thickness` | engine | `[value, flag]` | `angstrom` | yes | MAUD's layer thickness, > 0: MAUD leaves the sample's density out of its absorption, so state the physical thickness (angstrom) x the density (g/cm^3) / 10. A thick sample changes no intensity; then leave absorption out (MAUD: _riet_par_spec_layer_thickness) |
+| `payload.instrument.broadening` | engine | block |  | yes | The instrument's peak shape: a pseudo-Voigt whose Gaussian and Lorentzian parts share one FWHM. |
+| `payload.instrument.broadening.peak_type` | engine | `"caglioti_pseudo_voigt"` |  | yes | The peak shape (MAUD: 'Caglioti PV') |
+| `payload.instrument.broadening.parameters` | engine | block |  | yes | FWHM^2 = U tan^2(theta) + V tan(theta) + W; Lorentzian fraction eta = sum_k eta_k (2theta)^k, 2theta in degrees. |
+| `payload.instrument.broadening.parameters.U` | engine | `[value, flag]` | `degree^2` | yes | tan^2(theta) term of FWHM^2 (MAUD: _riet_par_caglioti_value, third row) |
+| `payload.instrument.broadening.parameters.V` | engine | `[value, flag]` | `degree^2` | yes | tan(theta) term of FWHM^2 (MAUD: _riet_par_caglioti_value, second row) |
+| `payload.instrument.broadening.parameters.W` | engine | `[value, flag]` | `degree^2` | yes | Constant term of FWHM^2 (MAUD: _riet_par_caglioti_value, first row) |
+| `payload.instrument.broadening.parameters.eta` | engine | list of `[value, flag]` | `dimensionless` | yes | Lorentzian fraction of the pseudo-Voigt, as polynomial coefficients in 2theta (degrees), constant first; MAUD holds the fraction within 0 to 1 (MAUD: _riet_par_gaussian_value) |
+| `payload.instrument.broadening.asymmetry` | engine | block |  | no | Left out: symmetric peaks |
+| `payload.instrument.broadening.asymmetry.value` | engine | `[value, flag]` | `dimensionless` | yes | How fast the tail decays; larger is less asymmetric (MAUD: _riet_par_asymmetry_value) |
+| `payload.instrument.broadening.asymmetry.truncation` | engine | number | `degree` | yes | How far the tail reaches, > 0 (MAUD: _riet_par_asymmetry_truncation) |
+| `payload.instrument.broadening.asymmetry.tan_dependence` | engine | boolean |  | yes | The decay scales with tan(theta) (MAUD: _riet_asymmetry_tan_dep) |
 | `payload.background` | engine | block |  | no | Left out: no background |
-| `payload.background.power_series` | engine | list of `[value, flag]` | `arbitrary` | no | MAUD '_riet_par_background_pol': b_k of sum_k b_k (2theta)^k, 2theta in degrees, b_0 first |
-| `payload.background.chebyshev` | core | Chebyshev background (core block) |  | no | MAUD '_riet_par_background_pol' with '_riet_chebyshev_polynomial_background' true: c_k of sum_k c_k T_k(2theta), 2theta in degrees, at most 14 terms |
+| `payload.background.power_series` | engine | list of `[value, flag]` | `arbitrary` | no | Coefficients b_k of sum_k b_k (2theta)^k, 2theta in degrees, b_0 first (MAUD: _riet_par_background_pol) |
+| `payload.background.chebyshev` | core | Chebyshev background (core block) |  | no | Coefficients c_k of sum_k c_k T_k(2theta), 2theta in degrees (not mapped onto the fit window), at most 14 terms (MAUD: _riet_par_background_pol, Chebyshev) |
 | `payload.background.peaks` | engine | list of BackgroundPeak |  | no |  |
-| `payload.background.peaks[]` | engine | block |  | yes | A MAUD background peak: a pseudo-Voigt added to the background, with no phase or instrument function. |
-| `payload.background.peaks[].position` | engine | `[value, flag]` | `degree 2theta` | yes | MAUD '_riet_par_background_peak_2th': position, inside the fit window |
-| `payload.background.peaks[].area` | engine | `[value, flag]` | `arbitrary` | yes | MAUD '_riet_par_background_peak_height' (despite its name, the area) |
-| `payload.background.peaks[].hwhm` | engine | `[value, flag]` | `degree 2theta` | yes | MAUD '_riet_par_background_peak_hwhm': half width at half maximum, > 0 (MAUD uses its absolute value and skips a peak with 0) |
-| `payload.background.peaks[].eta_lorentzian` | engine | `[value, flag]` | `dimensionless` | yes | MAUD '_riet_par_background_peak_gaussian' (despite its name, the Lorentzian fraction); MAUD does not bound it: above 1 the peak has a negative lobe |
+| `payload.background.peaks[]` | engine | block |  | yes | A background peak: a pseudo-Voigt added to the background, not broadened by the instrument. |
+| `payload.background.peaks[].position` | engine | `[value, flag]` | `degree 2theta` | yes | Position, inside the fit window (MAUD: _riet_par_background_peak_2th) |
+| `payload.background.peaks[].area` | engine | `[value, flag]` | `arbitrary` | yes | Area (MAUD: _riet_par_background_peak_height) |
+| `payload.background.peaks[].hwhm` | engine | `[value, flag]` | `degree 2theta` | yes | Half width at half maximum, > 0 (MAUD: _riet_par_background_peak_hwhm) |
+| `payload.background.peaks[].eta` | engine | `[value, flag]` | `dimensionless` | yes | Lorentzian fraction; MAUD does not bound it, and above 1 the peak has a negative lobe (MAUD: _riet_par_background_peak_gaussian) |
 | `payload.phases` | engine | object keyed by name |  | yes |  |
 | `payload.phases.<phase>` | engine | block |  | yes | A maud phase: core's space group, cell and atoms, plus MAUD's phase fields. |
 | `payload.phases.<phase>.space_group` | core | canonical space-group name (core) |  | yes | see the core fields |
 | `payload.phases.<phase>.unit_cell` | core | unit cell (core block) |  | yes | see the core fields |
 | `payload.phases.<phase>.atoms` | core | atoms (core block) |  | yes | see the core fields |
-| `payload.phases.<phase>.volume_fraction` | engine | `[value, flag]` | `dimensionless` | yes | MAUD '_pd_phase_atom_%' (the phase's fraction in the sample layer), >= 0; one phase: 1, fixed |
-| `payload.phases.<phase>.size_strain` | engine | block |  | yes | MAUD's 'Delft' isotropic size-strain model. |
-| `payload.phases.<phase>.size_strain.model` | engine | `"isotropic"` |  | yes | MAUD '_riet_size_strain_model' 'Delft', '_riet_sizestrain_sym_model' 'Isotropic' |
-| `payload.phases.<phase>.size_strain.crystallite_size` | engine | `[value, flag]` | `angstrom` | yes | MAUD '_riet_par_cryst_size', > 0: its Lorentzian FWHM is (2/sqrt(pi)) lambda / (D cos(theta)) rad, so MAUD's D is sqrt(pi) (1.77) times the size of the usual integral-breadth relation |
-| `payload.phases.<phase>.size_strain.rms_microstrain` | engine | `[value, flag]` | `dimensionless` | yes | MAUD '_riet_par_rs_microstrain': r.m.s. strain, >= 0 (Gaussian FWHM 4.71 strain tan(theta) rad) |
-| `payload.phases.<phase>.preferred_orientation` | engine | block |  | no | MAUD 'March-Dollase' with one component: hkl ('_riet_hkl_orient_plane_h/_k/_l', fixed), ratio r ('_riet_par_pref_or_coef', r < 1 enhances reflections along hkl) and the weights b and w; left out: no texture |
+| `payload.phases.<phase>.volume_fraction` | engine | `[value, flag]` | `dimensionless` | no | The phase's share of the sample volume, >= 0; MAUD reports weight % from it and the phases' densities. Required with several phases; with one it may be left out (1, fixed) (MAUD: _pd_phase_atom_%) |
+| `payload.phases.<phase>.peak_broadening` | engine | block |  | no | Left out: no sample broadening |
+| `payload.phases.<phase>.peak_broadening.model` | engine | `"isotropic"` |  | yes | The same broadening in every direction, for size and strain together (MAUD: size-strain model 'Isotropic', 'Delft' line broadening) |
+| `payload.phases.<phase>.peak_broadening.crystallite_size` | engine | `[value, flag]` | `angstrom` | no | Volume-weighted crystallite size, > 0, with no crystal shape assumed. MAUD's value is sqrt(pi) (1.77) times the size the usual integral-breadth relation gives for the same peaks. Left out: no size broadening (MAUD: _riet_par_cryst_size) |
+| `payload.phases.<phase>.peak_broadening.rms_microstrain` | engine | `[value, flag]` | `dimensionless` | no | Root-mean-square microstrain, >= 0. Left out: no strain broadening (MAUD: _riet_par_rs_microstrain) |
+| `payload.phases.<phase>.preferred_orientation` | engine | block |  | no | March-Dollase texture: hkl (fixed), ratio r (r < 1 enhances reflections along hkl) and the weights b and w (MAUD: 'March-Dollase', _riet_par_pref_or_coef); left out: no texture |
 | `payload.phases.<phase>.preferred_orientation.model` | engine | `"march_dollase"` |  | yes | The only model in 0.1.0 |
 | `payload.phases.<phase>.preferred_orientation.hkl` | engine | list of 3 |  | yes | Texture axis as Miller indices, not all zero |
 | `payload.phases.<phase>.preferred_orientation.ratio` | engine | `[value, flag]` |  | yes | March coefficient r: 1 = random, < 1 platy, > 1 needle; > 0 |
-| `payload.phases.<phase>.preferred_orientation.random_weight` | engine | `[value, flag]` | `dimensionless` | yes | MAUD '_rita_odf_background' b: the weight of the random part, >= 0 |
-| `payload.phases.<phase>.preferred_orientation.texture_weight` | engine | `[value, flag]` | `dimensionless` | yes | MAUD '_riet_par_pref_or_wgt' w: the weight of the textured part, >= 0 |
-| `payload.phases.<phase>.scattering_types` | engine | object keyed by name |  | no | Ionic X-ray scattering types by atom label, CIF spelling ('La3+', 'O2-'), which MAUD reads as written; an atom left out scatters as the neutral element; only ions in MAUD's table, and none with refinement_controls.use_xraylib |
+| `payload.phases.<phase>.preferred_orientation.random_value` | engine | `[value, flag]` | `dimensionless` | yes | Weight b of the randomly oriented part, >= 0 (MAUD: 'Texture random value', _rita_odf_background) |
+| `payload.phases.<phase>.preferred_orientation.component_weight` | engine | `[value, flag]` | `dimensionless` | yes | Weight w of the textured component, >= 0 (MAUD: 'weight of the M-D component', _riet_par_pref_or_wgt) |
+| `payload.phases.<phase>.scattering_types` | engine | object keyed by name |  | no | Ionic X-ray scattering types by atom label, CIF spelling ('La3+', 'O2-'); an atom left out scatters as the neutral element; only ions in MAUD's table, and none with refinement_controls.use_xraylib |
 | `payload.phases.<phase>.scattering_types.<name>` | engine | string |  | yes |  |
-| `payload.phases.<phase>.d_spacing_min` | engine | number | `angstrom` | no | MAUD '_refine_ls_d_res_low': reflections with smaller d are not computed; 0 = no limit (MAUD's default); default `0.0` |
-| `payload.phases.<phase>.d_spacing_max` | engine | number | `angstrom` | no | MAUD '_refine_ls_d_res_high': reflections with larger d are not computed (MAUD's default 5000); default `5000.0` |
-| `payload.refinement_controls` | engine | block |  | yes | How MAUD refines. `iterations` is stated; every other control has MAUD's own default. |
-| `payload.refinement_controls.iterations` | engine | integer |  | yes | Least-squares iterations (the '.ins' count); 0 = compute only, nothing refined |
-| `payload.refinement_controls.marquardt_lambda` | engine | number |  | no | MAUD '_riet_refine_ls_lambda': Marquardt's starting lambda (MAUD's default 0.01); default `0.01` |
-| `payload.refinement_controls.derivative_step` | engine | number |  | no | MAUD '_riet_refine_ls_derivative_step': relative step of the numerical derivatives (MAUD's default 0.0005); default `0.0005` |
-| `payload.refinement_controls.double_derivative` | engine | boolean |  | no | MAUD '_riet_refine_ls_double_derivative': two-sided numerical derivatives (MAUD's default false); default `False` |
-| `payload.refinement_controls.precision` | engine | number |  | no | MAUD '_riet_refine_ls_precision': the convergence test and the lambda floor (MAUD's default 1e-8); default `1e-08` |
-| `payload.refinement_controls.peak_cutoff` | engine | number |  | no | MAUD '_pd_proc_ls_peak_cutoff': peaks are computed within this many half widths (MAUD's default 30); default `30.0` |
-| `payload.refinement_controls.minimized_quantity` | engine | `"WgtSS"` \| `"Rwp"` |  | no | MAUD '_refine_ls_weighting_scheme': the quantity least squares minimizes, the weighted sum of squares or Rwp (MAUD's default 'WgtSS'); default `WgtSS` |
-| `payload.refinement_controls.use_modified_intensity_for_statistics` | engine | boolean |  | no | MAUD preference 'testing.useIntensityModifiedForStatistic': MAUD's objective and statistics use the absolute value of each intensity (MAUD's default true); default `True` |
-| `payload.refinement_controls.use_xraylib` | engine | boolean |  | no | MAUD preference 'atomProperties.useXrayLib': MAUD's atomic data source for f0, f', f'' and absorption, xraylib (true) or its built-in tables (false, MAUD's default); with xraylib MAUD computes every atom as neutral; default `False` |
-| `payload.refinement_controls.xraylib_max_energy_kev` | engine | number | `keV` | no | MAUD preference 'atomProperties.maxEnergyInKeV': the top of the 0.1 keV grid on which xraylib's values are read, used only with use_xraylib (MAUD's default 100); every line must lie on the grid; default `100.0` |
-| `payload.refinement_controls.miller_index_max` | engine | integer |  | no | MAUD preference 'millerIndices.maxValue': the largest Miller index MAUD generates (MAUD's default 100); default `100` |
+| `payload.phases.<phase>.d_spacing_min` | engine | number | `angstrom` | no | Reflections with a smaller d are not computed; 0 is no limit. Left out: MAUD's default 0, with a warning (MAUD: _refine_ls_d_res_low); default `0.0` |
+| `payload.phases.<phase>.d_spacing_max` | engine | number | `angstrom` | no | Reflections with a larger d are not computed. Left out: MAUD's default 5000, with a warning (MAUD: _refine_ls_d_res_high); default `5000.0` |
+| `payload.refinement_controls` | engine | block |  | yes | How MAUD refines. `iterations` is required; any other setting left out takes MAUD's own value, with a warning. |
+| `payload.refinement_controls.iterations` | engine | integer |  | yes | Least-squares iterations; 0 computes the pattern and refines nothing |
+| `payload.refinement_controls.marquardt_lambda` | engine | number |  | no | Starting Marquardt damping factor (MAUD's default 0.01) (MAUD: _riet_refine_ls_lambda); default `0.01` |
+| `payload.refinement_controls.derivative_step` | engine | number |  | no | Relative step of the numerical derivatives (MAUD's default 0.0005) (MAUD: _riet_refine_ls_derivative_step); default `0.0005` |
+| `payload.refinement_controls.double_derivative` | engine | boolean |  | no | Two-sided numerical derivatives (MAUD's default false) (MAUD: _riet_refine_ls_double_derivative); default `False` |
+| `payload.refinement_controls.precision` | engine | number |  | no | Relative change below which a parameter counts as converged (MAUD's default 1e-8) (MAUD: _riet_refine_ls_precision); default `1e-08` |
+| `payload.refinement_controls.peak_cutoff` | engine | number |  | no | Peaks are computed within this many half widths of their position (MAUD's default 30) (MAUD: _pd_proc_ls_peak_cutoff); default `30.0` |
+| `payload.refinement_controls.minimized_quantity` | engine | `"WgtSS"` \| `"Rwp"` |  | no | What least squares minimizes: 'WgtSS', the weighted sum of squared residuals (MAUD's default), or 'Rwp' (MAUD: _refine_ls_weighting_scheme); default `WgtSS` |
+| `payload.refinement_controls.use_modified_intensity_for_statistics` | engine | boolean |  | no | MAUD fits and reports statistics on the absolute value of each intensity (MAUD's default true) (MAUD preference: testing.useIntensityModifiedForStatistic); default `True` |
+| `payload.refinement_controls.use_xraylib` | engine | boolean |  | no | Atomic data (form factors, anomalous scattering, absorption) from xraylib instead of MAUD's built-in tables (MAUD's default false); xraylib computes every atom as neutral (MAUD preference: atomProperties.useXrayLib); default `False` |
+| `payload.refinement_controls.xraylib_max_energy_kev` | engine | number | `keV` | no | The highest energy xraylib's values are tabulated for, used only with use_xraylib; every line must lie below it (MAUD's default 100) (MAUD preference: atomProperties.maxEnergyInKeV); default `100.0` |
+| `payload.refinement_controls.miller_index_max` | engine | integer |  | no | The largest Miller index MAUD generates (MAUD's default 100) (MAUD preference: millerIndices.maxValue); default `100` |

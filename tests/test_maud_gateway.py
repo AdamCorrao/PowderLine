@@ -130,7 +130,7 @@ def test_validate_only_returns_the_uniform_summary(tmp_path):
     assert set(result) == set(registry.VALIDATE_ONLY_KEYS)
     assert result["status"] == "validated" and result["phases"] == 1 and result["engine"] == {"iterations": 10}
     assert result["simulation_mode"] is False and result["output_recipe_valid"] is True
-    assert [w["code"] for w in result["warnings"]] == ["maud_anomalous_extrapolated"]
+    assert [w["code"] for w in result["warnings"]] == ["maud_settings_default_applied", "maud_anomalous_extrapolated"]
     assert not (tmp_path / "out").exists()
 
 
