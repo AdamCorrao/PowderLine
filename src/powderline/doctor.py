@@ -8,6 +8,11 @@ something that will make a run fail in this environment through no fault of the 
 (stale install), or an installed engine outside its gateway's version requirement. An engine that is simply
 not installed is reported, not counted: the ``default`` environment validates everything and runs nothing by
 design.
+
+How a gateway's engine is checked: a gateway module that defines ``doctor_status()`` reports its engine itself
+(a dict with ``engine_installed``, ``engine_status`` and ``problem``; the maud gateway, whose MAUD may be the
+env's or a declared one, MPD-65); otherwise its ``installed_engine_version()`` is compared with its requirement,
+or its declared ``configured_engine_version()`` is shown (TOPAS).
 """
 from __future__ import annotations
 
@@ -35,6 +40,16 @@ def _gateway_report(name: str) -> dict:
             module = None                                    # not an in-repo gateway: capabilities only
         else:
             raise                                            # an in-repo gateway whose own import failed
+    own = getattr(module, "doctor_status", None) if module else None
+    if own is not None:                                     # the gateway reports its engine itself (maud)
+        try:
+            status = dict(own())
+        except Exception as exc:  # the hook itself failed: say so, do not guess
+            entry["engine_status"] = f"engine check failed: {exc}"
+            entry["problem"] = f"{name}: the engine check failed ({exc})"
+            return entry
+        entry.update({key: status.get(key) for key in ("engine_installed", "engine_status", "problem")})
+        return entry
     probe = getattr(module, "installed_engine_version", None) if module else None
     declared = getattr(module, "configured_engine_version", None) if module else None
     spec = entry["engine_version_spec"]

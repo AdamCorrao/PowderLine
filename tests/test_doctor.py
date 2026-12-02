@@ -64,3 +64,28 @@ def test_cli_without_a_recipe_or_doctor_is_a_usage_error(capsys):
         kicker.main([])
     assert info.value.code == 2
     assert "a recipe file is required (or --doctor)" in capsys.readouterr().err
+
+
+def test_a_gateways_own_doctor_status_is_used(monkeypatch):
+    """A gateway module's ``doctor_status()`` replaces the generic probes (MPD-65; the maud gateway uses it)."""
+    from powderline.gateways.easydiffraction import gateway as easy_gateway
+    monkeypatch.setattr(easy_gateway, "doctor_status", lambda: {
+        "engine_installed": "9.9", "engine_status": "own check: wrong build", "problem": "easydiffraction: own"},
+        raising=False)
+    rep = doctor.report()
+    g = next(x for x in rep["gateways"] if x["name"] == "easydiffraction")
+    assert (g["engine_installed"], g["engine_status"], g["problem"]) == ("9.9", "own check: wrong build",
+                                                                         "easydiffraction: own")
+    assert "easydiffraction: own" in rep["problems"]
+
+
+def test_a_failing_doctor_status_is_a_problem(monkeypatch):
+    from powderline.gateways.easydiffraction import gateway as easy_gateway
+
+    def broken():
+        raise RuntimeError("cannot read the jar")
+    monkeypatch.setattr(easy_gateway, "doctor_status", broken, raising=False)
+    rep = doctor.report()
+    g = next(x for x in rep["gateways"] if x["name"] == "easydiffraction")
+    assert g["engine_status"] == "engine check failed: cannot read the jar"
+    assert any("cannot read the jar" in p for p in rep["problems"])
