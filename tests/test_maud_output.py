@@ -1,9 +1,9 @@
 """MAUD's output of the writer's files, read by the reader (MPD-71..MPD-76, MPD-78).
 
 Marker ``maud``: PowderLine commits nothing MAUD produced, so each test module run starts MAUD from the ``maud``
-env (``tests/maud_testrun.py``) on two native fixtures: ``lab6_corrections`` refined for 5 iterations and
-``ties_multiphase`` computed once (about 3 s together). MAUD 3.09 is deterministic (MQ-10); refined numbers are
-compared within 1e-6 relative.
+env (``tests/maud_testrun.py``) on three native fixtures: ``lab6_corrections`` and ``scale_path`` refined for 5
+iterations each and ``ties_multiphase`` computed once (about 5 s together). MAUD 3.09 is deterministic (MQ-10);
+refined numbers are compared within 1e-6 relative.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from powderline.symmetry import analyze_site
 pytestmark = pytest.mark.maud
 
 NATIVE = Path(__file__).resolve().parent / "data" / "maud" / "native"
-CASES = {"lab6_corrections": 5, "ties_multiphase": 0}
+CASES = {"lab6_corrections": 5, "ties_multiphase": 0, "scale_path": 5}
 OFFSET = ParKey(("Sample_Sample1", "Dataset1", INSTRUMENT, "Instrument disalignment"), "_riet_par_2-theta_offset", 0)
 #: What MAUD adds to the writer's file (MPD-71): results, and what it derives from the structure.
 ADDED = {"_audit_creation_date", "_audit_update_record", "_computing_structure_refinement", "_refine_ls_R_factor_all",
@@ -117,6 +117,24 @@ def test_the_read_back_comparison_fails_on_a_changed_value(cases):
     edited = case.native.par_text.replace("_riet_par_asymmetry_truncation 1.0", "_riet_par_asymmetry_truncation 0.4", 1)
     r = _readback(edited, case.par, 0)
     assert [k.key for k, _w, _b in r["changed"]] == ["_riet_par_asymmetry_truncation"]
+
+
+# --- the scale path (MPD-79) -------------------------------------------------------------------------------------
+
+
+def test_the_scale_path_refines_each_scale_and_keeps_i0_and_the_fractions(cases):
+    """Every fraction fixed (sum 1) and I0 fixed, each phase's scale refined: MAUD refines S and leaves I0 and the
+    fractions exactly as written (the read-back above holds every fixed item; here the scale's own items)."""
+    case = cases["scale_path"]
+    for phase in ("LaB6", "Trig"):
+        s = case.value(f"payload.phases.{phase}.scale")
+        assert s.refined and s.esd is not None and s.esd > 0
+    assert case.value("payload.instrument.incident_intensity").value == 1.0
+    assert [case.value(f"payload.phases.{p}.volume_fraction").value for p in ("LaB6", "Trig")] == [0.9, 0.1]
+    s = case.value("payload.phases.LaB6.scale")  # LaB6's data: its scale moves; the other phase is not in it
+    assert s.value == pytest.approx(0.00991276, rel=1e-6) and s.esd == pytest.approx(6.426844e-05, rel=1e-3)
+    assert case.value("payload.phases.Trig.scale").value < 1e-3
+    assert float(re.findall(r"Rwp \(%\) = (\S+)", case.run.stdout)[-1]) == pytest.approx(11.46041, rel=1e-6)
 
 
 # --- values, esds, ties (MPD-43, MPD-76) ---------------------------------------------------------------------------

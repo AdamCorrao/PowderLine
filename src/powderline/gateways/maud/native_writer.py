@@ -20,9 +20,9 @@ What the ``.par`` holds:
 - **"Not modelled"** in MAUD's own terms (MPD-72): an offset c0 of 0, z 0, asymmetry 0, the line-broadening model
   ``'None'`` or a size or strain of 0, ``'none tex'``, no background row; absorption left out with
   ``'Bragg-Brentano'``: a layer thick enough that MAUD's factor is 1 (MPD-73).
-- **Fixed by PowderLine:** the phase scale factor 1 (MPD-45), U mode (MPD-10), MAUD's labels ``C2:b1`` and
-  ``C2:a2`` for ``C 1 2 1`` and ``C 2 1 1`` (MPD-42), ``'Maud version 3.09'`` (MQ-18), the weight modifiers off
-  (MPD-48), the structure factors stored with the analysis (MPD-47).
+- **Fixed by PowderLine:** the phase scale factor 1 when the recipe leaves it out (MPD-79), U mode (MPD-10), MAUD's
+  labels ``C2:b1`` and ``C2:a2`` for ``C 1 2 1`` and ``C 2 1 1`` (MPD-42), ``'Maud version 3.09'`` (MQ-18), the weight
+  modifiers off (MPD-48), the structure factors stored with the analysis (MPD-47).
 
 The settings file (MPD-75) is what the runner loads into the run's preference store; it starts with
 ``maud.version`` (MPD-49, MQ-70).
@@ -535,8 +535,12 @@ class _Writer:
         for k in ("alpha", "beta", "gamma"):
             items.append((f"_cell_angle_{k}", self.num(path, f"_cell_angle_{k}", getattr(cell, k),
                                                        f"{base}.unit_cell.{k}")))
+        # MPD-79: a stated scale is a recipe parameter; left out, MAUD's own 1, fixed. No #positive: MAUD applies its
+        # own to the phase scale factor after loading (MPD-82, MQ-94).
+        scale = (self.num(path, "_riet_par_phase_scale_factor", ph.scale, f"{base}.scale") if ph.scale is not None
+                 else Num(1.0))
         items += [("_riet_par_strain_thermal", Num(0.0)), ("_exptl_absorpt_cryst_size", Num(0.0)),
-                  ("_riet_par_phase_scale_factor", Num(1.0))]
+                  ("_riet_par_phase_scale_factor", scale)]
         obj = Obj(name, "_pd_phase_name", items=items)
         obj.children.append(self.texture(path, base, ph))
         pb = ph.peak_broadening

@@ -10,13 +10,14 @@ values are worked out as below.
 | `lab6_rietveld.json` | LaB6 calibrant, Bragg-Brentano: I₀, a power-series background, the Caglioti W and U, η, the crystallite size and the microstrain refined; cell and atoms fixed. Leaves out the volume fraction, the absorption, the asymmetry and every setting, so it gives the four default warnings |
 | `lab6_corrections.json` | LaB6 with every correction and model the writer has: a refined 2θ offset, a sample displacement with the goniometer radius, a sample layer, asymmetry, a two-term η, a Chebyshev background and a background peak, March-Dollase texture, La as `La3+`, La's Uaniso refined as one tie group, the crystallite size alone, d-spacing limits and every setting stated. The fit window is open at the top, so the writer adds a padding point. Exercises the writer; not a physical model |
 | `ties_multiphase.json` | Compute only (iterations 0): three phases with symmetry ties (MgZn₂ in `P 63/m m c`: Zn2 on 6h with y = 2x − 1, Zn1's Uaniso on 2a with U22 = U11 and U12 = U11/2; a `P -3 m 1` phase with O on 6i, y = −x; a `C 1 2 1` phase, which MAUD needs as `C2:b1`), Debye-Scherrer, two wavelength lines, xraylib's atomic data, and nothing that may be left out stated. The window starts at the data's first point |
+| `scale_path.json` | The scale path: every volume fraction fixed (LaB6 0.9 and the `P -3 m 1` phase of `ties_multiphase` 0.1, summing to exactly 1), I₀ fixed at 1, each phase's `scale` stated and refined from 1, with `lab6_rietveld`'s other refinements; 5 iterations. MAUD refines the scales and keeps I₀ and the fractions as written. The second phase is not in the data, so its scale falls towards 0; not a physical model |
 
 ## Derivations
 
 - **Data.** `lab6_rietveld`: the example's 4096 points as they are.
-  `lab6_corrections`: every second point (2048, from index 0); `ties_multiphase`:
-  every fourth point (1024, from index 0), to keep the fixtures and the MAUD
-  runs of the tests small.
+  `lab6_corrections`: every second point (2048, from index 0); `ties_multiphase`
+  and `scale_path`: every fourth point (1024, from index 0), to keep the fixtures
+  and the MAUD runs of the tests small.
   The weights are the example's.
 - **Structure.** LaB6 from the example: `P m -3 m`, a = 4.15682 Å, La at
   (0, 0, 0) with Uiso 0.00858 Å², B at (½, ½, 0.2021) with Uiso 0.009 Å². In
@@ -49,6 +50,11 @@ values are worked out as below.
   c = 5.2 Å, β = 104°). Volume fractions 0.5, 0.3, 0.2 and I₀ 1, fixed;
   a second line at 0.1670 Å with weight 0.3; degree of polarization 0.5 at
   10°; W, U and η as above with η₁ = 0.001.
+- **`scale_path`.** `lab6_rietveld.json` with I₀ fixed at 1, LaB6's
+  `volume_fraction` 0.9 and `scale` 1, refined, and the `P -3 m 1` phase
+  of `ties_multiphase.json` added unchanged except for `volume_fraction` 0.1
+  and `scale` 1, refined; 5 iterations, every other setting left out as in
+  `lab6_rietveld`.
 
 ## Goldens (`golden/`)
 
@@ -68,5 +74,5 @@ deliberate change, and check the new form against MAUD again.
 Nothing MAUD produced is committed: no output `.par`, `fit.cif` or console
 text. The tests that read MAUD's output (`tests/test_maud_output.py`,
 marker `maud`) run MAUD from the `maud` environment on `lab6_corrections`
-(5 iterations) and `ties_multiphase` (compute only) each time, about 3 s
-together; the reader's engine-free tests use text they write themselves.
+and `scale_path` (5 iterations each) and `ties_multiphase` (compute only)
+each time, about 5 s together; the reader's engine-free tests use text they write themselves.

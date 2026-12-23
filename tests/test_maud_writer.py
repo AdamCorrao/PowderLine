@@ -23,7 +23,7 @@ pytestmark = pytest.mark.maud_gen
 
 NATIVE = Path(__file__).resolve().parent / "data" / "maud" / "native"
 GOLDEN = NATIVE / "golden"
-FIXTURES = ("lab6_rietveld", "lab6_corrections", "ties_multiphase")
+FIXTURES = ("lab6_rietveld", "lab6_corrections", "ties_multiphase", "scale_path")
 DS = ("Sample_Sample1", "Dataset1")
 
 
@@ -134,7 +134,8 @@ def test_never_a_bound_and_ties_only_from_core(name):
 
 
 def test_the_fixed_items():
-    """MQ-18, MPD-10, MPD-45, MPD-47, MPD-48: version, U mode, scale 1, structure factors stored, weights as given."""
+    """MQ-18, MPD-10, MPD-79, MPD-47, MPD-48: version, U mode, a left-out scale written 1, structure factors stored,
+    weights as given."""
     text = _render("ties_multiphase").par_text
     assert item(text, "_audit_creation_method") == ["'Maud version 3.09'"]
     assert item(text, "_riet_structure_use_U_dimensionless") == ["true"] * 3
@@ -288,7 +289,7 @@ def test_maud_s_labels_for_c2_only(gemmi_name, xyz, maud_label):
 
 def test_the_map_holds_every_refined_parameter():
     """Every refine flag set in the recipe is a refined item of the map (P from MAUD's list later, MPD-43)."""
-    for name in ("lab6_rietveld", "lab6_corrections"):
+    for name in ("lab6_rietveld", "lab6_corrections", "scale_path"):
         model = _model(name)
         native = nw.render_native(model)
         flagged = {".".join(str(x) for x in ("payload",) + loc[1:]) for loc in refined_flags(model.payload,
@@ -297,6 +298,36 @@ def test_the_map_holds_every_refined_parameter():
         mapped = {re.sub(r"chebyshev\.coefficients\.\d+$", "chebyshev.refine_flag", i.field)
                   for i in native.params.values() if i.refined}
         assert flagged == mapped, (flagged ^ mapped)
+
+
+# --- the phase scale factor (MPD-79, MPD-80) --------------------------------------------------------------------
+
+
+def test_a_stated_scale_is_a_recipe_parameter_and_a_left_out_one_is_maud_s_fixed_1():
+    native = _render("scale_path")
+    assert item(native.par_text, "_riet_par_phase_scale_factor") == ["1.0(0)", "1.0(0)"]
+    scales = {i.field: i.refined for k, i in native.params.items() if k.key == "_riet_par_phase_scale_factor"}
+    assert scales == {"payload.phases.LaB6.scale": True, "payload.phases.Trig.scale": True}
+    assert "#positive" not in native.par_text  # MPD-08; MAUD applies its own to S, I0 and v (MPD-82)
+
+    def held(payload):
+        payload["phases"]["LaB6"]["scale"] = [0.75, False]
+        del payload["phases"]["Trig"]["scale"]
+    native = _render("scale_path", held)
+    assert item(native.par_text, "_riet_par_phase_scale_factor") == ["0.75", "1.0"]
+    scales = {i.field: i.refined for k, i in native.params.items() if k.key == "_riet_par_phase_scale_factor"}
+    assert scales == {"payload.phases.LaB6.scale": False}  # a left-out scale is not a recipe parameter
+
+
+def test_one_phase_s_scale_can_carry_the_scale():
+    """MPD-80: with one phase the user chooses I0 or S."""
+    def s_carries(payload):
+        payload["instrument"]["incident_intensity"] = [1.0, False]
+        payload["phases"]["LaB6"]["scale"] = [1.0, True]
+    native = _render("lab6_rietveld", s_carries)
+    assert item(native.par_text, "_riet_par_phase_scale_factor") == ["1.0(0)"]
+    assert item(native.par_text, "_pd_proc_intensity_incident") == ["1.0"]
+    assert {i.field for i in native.params.values() if i.refined} >= {"payload.phases.LaB6.scale"}
 
 
 # --- "not modelled" (MPD-67, MPD-70, MPD-72, MPD-73) ------------------------------------------------------
