@@ -386,14 +386,14 @@ def test_one_phase_has_its_fraction_fixed_at_one(fraction):
     assert [t for t, _m in _at(_errors(r), "LaB6", "volume_fraction")] == ["maud_scale"]
 
 
-# the QPA path: refined fractions, MAUD's own workflow (MPD-82; probe maud-phase-scale-mixed)
+# the QPA path: refined fractions, MAUD's own workflow (MPD-82, MQ-94)
 
 
 @pytest.mark.parametrize("fractions, scales", [
     ([[0.5, True], [0.3, True], [0.2, True]], None),  # every fraction refined
-    ([[0.36, False], [0.4, True], [0.24, True]], None),  # a known amount beside refined ones (M2, M3)
-    ([[0.0, False], [0.6, True], [0.4, True]], None),  # a phase at 0 that has disappeared (Z2)
-    ([[0.5, False], [0.0, True], [0.0, True]], None),  # refined ones at 0 beside a fixed nonzero one (Z4)
+    ([[0.36, False], [0.4, True], [0.24, True]], None),  # a known amount beside refined ones
+    ([[0.0, False], [0.6, True], [0.4, True]], None),  # a phase at 0 that has disappeared
+    ([[0.5, False], [0.0, True], [0.0, True]], None),  # refined ones at 0 beside a fixed nonzero one
     ([[0.5, True], [0.5, True]], [[1.0, False], None]),  # a stated scale of 1, fixed
 ])
 def test_the_fraction_path_accepts_what_maud_computes(fractions, scales):
@@ -469,7 +469,7 @@ def test_a_left_out_scale_stays_out_of_the_dump_and_a_stated_one_is_kept():
     assert schema.validate_recipe(stated).model_dump() == stated
 
 
-# the fixed-fraction sum, as MAUD reads the values (MPD-82 (1); probe maud-phase-scale-mixed W)
+# the fixed-fraction sum, as MAUD reads the values (MPD-82 (1), MQ-94)
 
 
 @pytest.mark.parametrize("x, read", [
@@ -486,7 +486,7 @@ def test_maud_reads_text_longer_than_12_characters_in_single_precision(x, read):
     ((0.3334, 0.3333, 0.3334), 1.0001), ((0.55, 0.33, 0.22), 1.1), ((0.5, 0.3, 0.1), 0.9),
 ])
 def test_the_fraction_sum_is_maud_s_left_to_right_sum(values, total):
-    """The probe's W cases: MAUD rewrote I0 exactly when this sum exceeded 1.0 (its out.par's I0 is the sum)."""
+    """MQ-94's cases: MAUD 3.09 rewrote I0 exactly when this sum exceeded 1.0 (its out.par's I0 is the sum)."""
     assert schema.maud_fraction_sum(values) == pytest.approx(total, rel=0, abs=1e-15)
 
 

@@ -135,8 +135,7 @@ FRACTION_SUM_MARGIN = 1e-12
 
 def maud_read(x: float) -> float:
     """``x`` as MAUD reads the writer's text ``repr(float(x))``: exactly when the text has at most 12 characters,
-    otherwise rounded to single precision and printed (``Parameter.java:128-132``, ``Fmt.format``; MQ-91; probe
-    ``maud-phase-scale-mixed`` W)."""
+    otherwise rounded to single precision and printed (``Parameter.java:128-132``, ``Fmt.format``; MQ-91, MQ-94)."""
     x = float(x)
     return x if len(repr(x)) <= MAUD_EXACT_TEXT_LENGTH else float(str(np.float32(x)))
 
@@ -814,8 +813,8 @@ class RietveldPayload(CoreModel):
 
     def _fraction_path(self, i0: P) -> list[InitErrorDetails]:
         """MPD-82 (2): the QPA path, MAUD's own workflow. Fixed and free fractions may mix; refused is what MAUD
-        computes or reports wrongly (``Layer.normalizePhaseQuantity``, ``Layer.java:534-621``; MQ-94, probe
-        ``maud-phase-scale-mixed`` M4, F1, F2, Z3). S stays 1 (MPD-79, MPD-80)."""
+        computes or reports wrongly (``Layer.normalizePhaseQuantity``, ``Layer.java:534-621``; MQ-94). S stays 1
+        (MPD-79, MPD-80)."""
         problems = []
         free = [name for name, phase in self.phases.items() if phase.volume_fraction.refine_flag]
         fixed = [name for name, phase in self.phases.items() if not phase.volume_fraction.refine_flag]
@@ -866,7 +865,7 @@ class RietveldPayload(CoreModel):
     def _scale_path(self, i0: P) -> list[InitErrorDetails]:
         """MPD-79..MPD-81: every fraction fixed, the phase scale factors refinable. Only the products I0 * v * S change
         the pattern, so among I0 and the scale of each phase that contributes (v > 0 and S > 0; S left out is 1,
-        fixed) one stays fixed (MQ-93; probe ``maud-phase-scale-paths`` E)."""
+        fixed) one stays fixed (MQ-93)."""
         problems = []
         anchored = not i0.refine_flag
         for name, phase in self.phases.items():
@@ -887,8 +886,8 @@ class RietveldPayload(CoreModel):
 
     def _fractions_rescaled(self) -> list[StructuredWarning]:
         """MPD-82 (1): every fraction fixed and their sum as MAUD reads it above 1. MAUD divides every fraction by the
-        sum and multiplies I0 by it before each computation, which keeps the computed pattern (probe
-        ``maud-phase-scale-mixed`` W, MQ-94) but not the values as written; suggested instead: each fraction / sum,
+        sum and multiplies I0 by it before each computation, which keeps the computed pattern (MQ-94) but not the
+        values as written; suggested instead: each fraction / sum,
         truncated to 9 decimals (short enough for MAUD to read exactly, and summing to at most 1)."""
         if any(phase.volume_fraction.refine_flag for phase in self.phases.values()):
             return []
