@@ -92,6 +92,7 @@ validate-only summary.
 | `maud_absorption_layer_saturated` | maud | warning | `corrections.absorption` left out with `Bragg-Brentano`: MAUD always applies a sample layer's absorption there, so PowderLine gives MAUD a layer thick enough that no intensity changes. The recipe is unchanged. |
 | `maud_chebyshev_raw_two_theta` | maud | warning | Every recipe with a Chebyshev background: MAUD evaluates it at the raw 2θ in degrees, not over the fit window, so its coefficients are not comparable with other Chebyshev backgrounds. |
 | `maud_anomalous_extrapolated` | maud | warning | A line above 30 keV with MAUD's built-in tables: MAUD extrapolates f′ and f″ linearly beyond the end of its table. `use_xraylib` selects xraylib's values instead. |
+| `maud_volume_fractions_rescaled` | maud | warning | Every `volume_fraction` fixed and their sum, as MAUD reads them, above 1: MAUD divides them by the sum and multiplies `incident_intensity` by it. The computed pattern is the same, but the output recipe reports MAUD's values. The message suggests fractions MAUD keeps as written ({ref}`EB-100 <eb-100>`). |
 
 This table lists the same codes as `powderline.exceptions.WARNING_CODES`,
 with the same engine and level. What each engine does, and why PowderLine

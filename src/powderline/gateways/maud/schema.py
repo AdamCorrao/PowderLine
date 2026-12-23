@@ -24,8 +24,10 @@ MAUD rules checked here (the private plan's decisions in brackets):
 - a Uaniso tensor is one every rotation of the space group leaves unchanged,
   since MAUD applies one unrotated factor to every symmetry copy (MPD-41, MQ-71),
   and a refined Uij group must keep it so (MPD-57);
-- the scale is carried by the incident intensity or by the volume fractions, as
-  MAUD's own wizard does (MPD-45);
+- the phase scale (MPD-45, MPD-79..MPD-82; MQ-49, MQ-93, MQ-94): refined volume
+  fractions, fixed ones beside them where MAUD computes it correctly, or every
+  fraction fixed and the phase scale factors refined with one scale held fixed;
+  fixed fractions summing above 1 as MAUD reads them are warned about, not refused;
 - a measured intensity in the fit window is not negative: MAUD folds negatives
   into its objective (MPD-30, MQ-31);
 - a Chebyshev background has at most 14 terms (MPD-50);
@@ -38,6 +40,7 @@ MAUD rules checked here (the private plan's decisions in brackets):
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 from typing import Any, ClassVar, Literal, Mapping, Optional
 
@@ -121,6 +124,30 @@ HENKE_TABLE_END_ANGSTROM = HC_KEV_ANGSTROM / 30.0
 #: The xraylib energy grid's first point and step (keV): MAUD's defaults, written, not fields (MPD-59).
 XRAYLIB_MIN_ENERGY_KEV = 1.0
 XRAYLIB_ENERGY_STEP_KEV = 0.1
+
+
+#: MAUD reads a number whose text is longer than this in single precision (``Parameter.java:128-132``, MQ-91).
+MAUD_EXACT_TEXT_LENGTH = 12
+#: How far above 1 fixed volume fractions may sum, as MAUD reads them, without the rescale warning (MPD-82): the
+#: margin keeps the double rounding of a decimal sum quiet (0.33 + 0.56 + 0.11 = 1.0000000000000002).
+FRACTION_SUM_MARGIN = 1e-12
+
+
+def maud_read(x: float) -> float:
+    """``x`` as MAUD reads the writer's text ``repr(float(x))``: exactly when the text has at most 12 characters,
+    otherwise rounded to single precision and printed (``Parameter.java:128-132``, ``Fmt.format``; MQ-91; probe
+    ``maud-phase-scale-mixed`` W)."""
+    x = float(x)
+    return x if len(repr(x)) <= MAUD_EXACT_TEXT_LENGTH else float(str(np.float32(x)))
+
+
+def maud_fraction_sum(values) -> float:
+    """Volume fractions summed as MAUD sums them: as MAUD reads each, left to right in phase order
+    (``Layer.normalizePhaseQuantity``, ``Layer.java:562-568``; MPD-82)."""
+    total = 0.0
+    for v in values:
+        total += maud_read(v)
+    return total
 
 
 def xraylib_grid_index(energy_kev: float, max_energy_kev: float) -> tuple[float, int]:
@@ -384,7 +411,9 @@ class Instrument(CoreModel):
     polarization: Polarization
     incident_intensity: P = Field(
         json_schema_extra=unit_schema(UNIT_ARBITRARY),
-        description="The scale of the whole pattern, > 0; each phase contributes by its volume_fraction "
+        description="The intensity of the whole pattern, > 0: each phase contributes incident_intensity x "
+                    "volume_fraction x scale. MAUD multiplies it by the factor it rescales the volume fractions by "
+                    "(when fractions are refined, or fixed ones sum above 1), even when it is fixed "
                     "(MAUD: _pd_proc_intensity_incident)")
     corrections: Optional[Corrections] = Field(default=None, json_schema_extra=absent_not_null_schema(),
                                                description="Left out: no corrections")
@@ -584,8 +613,16 @@ class MaudPhase(Phase[RefinableParameter]):
     volume_fraction: P = Field(
         default_factory=_one_fixed, json_schema_extra=unit_schema(UNIT_DIMENSIONLESS),
         description="The phase's share of the sample volume, >= 0; MAUD reports weight % from it and the phases' "
-                    "densities. Required with several phases; with one it may be left out: 1, fixed, with a warning "
-                    "(MAUD: _pd_phase_atom_%)")
+                    "densities. Refined, at least two of them: MAUD rescales the fractions to sum to 1 before each "
+                    "computation, fixed ones beside them kept. All fixed: they sum to at most 1, or MAUD rescales "
+                    "them (with a warning). Required with several phases; with one it may be left out: 1, fixed, "
+                    "with a warning (MAUD: _pd_phase_atom_%)")
+    scale: Optional[P] = Field(
+        default=None, json_schema_extra=absent_not_null_schema(UNIT_DIMENSIONLESS),
+        description="MAUD's optional phase scale factor S, >= 0: the phase contributes incident_intensity x "
+                    "volume_fraction x scale. Refinable only with every phase's volume_fraction fixed; MAUD's weight "
+                    "% leaves it out (see the MAUD engine page). Left out: 1, fixed "
+                    "(MAUD: _riet_par_phase_scale_factor)")
     peak_broadening: Optional[PeakBroadening] = Field(default=None, json_schema_extra=absent_not_null_schema(),
                                                       description="Left out: no sample broadening")
     preferred_orientation: Optional[MaudMarchDollase] = Field(
@@ -606,12 +643,13 @@ class MaudPhase(Phase[RefinableParameter]):
         description="Reflections with a larger d are not computed. Left out: MAUD's default 5000, with a warning "
                     "(MAUD: _refine_ls_d_res_high)")
 
-    _maud_not_null = field_validator("peak_broadening", "preferred_orientation", "scattering_types",
+    _maud_not_null = field_validator("scale", "peak_broadening", "preferred_orientation", "scattering_types",
                                      mode="before")(absent_not_null)
 
     @model_serializer(mode="wrap")
     def _maud_omit_absent(self, handler):
-        return omit_absent(handler(self), self, ("peak_broadening", "preferred_orientation", "scattering_types"))
+        return omit_absent(handler(self), self,
+                           ("scale", "peak_broadening", "preferred_orientation", "scattering_types"))
 
     @field_validator("space_group")
     @classmethod
@@ -625,6 +663,8 @@ class MaudPhase(Phase[RefinableParameter]):
     def _maud_phase(self) -> "MaudPhase":
         problems = _positive(self.volume_fraction, ("volume_fraction",), "volume_fraction",
                              "a volume fraction is not negative", allow_zero=True)
+        problems += _positive(self.scale, ("scale",), "scale", "MAUD's phase scale factor is not negative (MAUD "
+                              "keeps a refined one at or above 0)", allow_zero=True)
         if self.d_spacing_max <= self.d_spacing_min:
             problems.append(custom_error("maud_d_spacing", "d_spacing_max ({hi}) must be greater than d_spacing_min "
                                          "({lo})", ("d_spacing_max",), self.d_spacing_max, hi=self.d_spacing_max,
@@ -752,35 +792,121 @@ class RietveldPayload(CoreModel):
             tth=f"{self.xrd_data.tth[i]:g}") for i in bad[:20]]
 
     def _scale_carriers(self) -> list[InitErrorDetails]:
-        """MPD-45: one scale carrier, MAUD's own wizard rule (``Layer.java:1178-1194``); MPD-67: a fraction may be
-        left out only with one phase."""
+        """The phase scale (MPD-45, MPD-79..MPD-82): intensity ~ I0 * v * S (MQ-49). Any fraction refined selects the
+        QPA path for every phase (:meth:`_fraction_path`), otherwise the scale path (:meth:`_scale_path`); one phase
+        has v = 1, fixed (MPD-80). MPD-67: a fraction may be left out only with one phase."""
         i0 = self.instrument.incident_intensity
-        problems = []
         if len(self.phases) == 1:
             name, phase = next(iter(self.phases.items()))
             v = phase.volume_fraction
             if v.value != 1.0 or v.refine_flag:
-                problems.append(custom_error(
-                    "maud_scale", "with one phase the volume fraction is 1, fixed (or left out): the incident "
-                    "intensity carries the scale", ("phases", name, "volume_fraction"), v.model_dump()))
-            return problems
-        for name, phase in self.phases.items():
-            if "volume_fraction" not in phase.model_fields_set:
-                problems.append(custom_error(
-                    "maud_volume_fraction_needed", "with several phases each states its volume_fraction",
-                    ("phases", name, "volume_fraction"), None))
+                return [custom_error(
+                    "maud_scale", "with one phase the volume fraction is 1, fixed (or left out): incident_intensity "
+                    "or the phase's scale carries the scale", ("phases", name, "volume_fraction"), v.model_dump())]
+            return self._scale_path(i0)
+        missing = [name for name, phase in self.phases.items() if "volume_fraction" not in phase.model_fields_set]
+        if missing:  # the default 1 would only add confusing problems below
+            return [custom_error("maud_volume_fraction_needed", "with several phases each states its volume_fraction",
+                                 ("phases", name, "volume_fraction"), None) for name in missing]
+        if any(phase.volume_fraction.refine_flag for phase in self.phases.values()):
+            return self._fraction_path(i0)
+        return self._scale_path(i0)
+
+    def _fraction_path(self, i0: P) -> list[InitErrorDetails]:
+        """MPD-82 (2): the QPA path, MAUD's own workflow. Fixed and free fractions may mix; refused is what MAUD
+        computes or reports wrongly (``Layer.normalizePhaseQuantity``, ``Layer.java:534-621``; MQ-94, probe
+        ``maud-phase-scale-mixed`` M4, F1, F2, Z3). S stays 1 (MPD-79, MPD-80)."""
+        problems = []
         free = [name for name, phase in self.phases.items() if phase.volume_fraction.refine_flag]
-        if free and len(free) != len(self.phases):
+        fixed = [name for name, phase in self.phases.items() if not phase.volume_fraction.refine_flag]
+
+        def at(name: str) -> tuple:
+            return "phases", name, "volume_fraction"
+
+        def given(name: str) -> dict:
+            return self.phases[name].volume_fraction.model_dump()
+
+        if len(free) == 1:
             problems.append(custom_error(
-                "maud_scale", "refine every phase's volume fraction (with incident_intensity fixed) or none of them: "
-                "MAUD renormalizes the fractions, so a subset has no unique solution",
-                ("phases", free[0], "volume_fraction"), self.phases[free[0]].volume_fraction.model_dump()))
-        elif free and i0.refine_flag:
+                "maud_scale", "only {name}'s volume fraction is refined: MAUD resets it to 1 minus the fixed fractions "
+                "before every computation, so it cannot move and the fit moves incident_intensity instead; refine at "
+                "least two fractions, or fix every fraction and refine the phases' scale", at(free[0]), given(free[0]),
+                name=free[0]))
+        if fixed:
+            total = maud_fraction_sum(self.phases[name].volume_fraction.value for name in fixed)
+            if total >= 1.0:
+                problems.append(custom_error(
+                    "maud_scale", "the fixed volume fractions sum to {total} as MAUD reads them, which leaves nothing "
+                    "for the refined ones: MAUD would set the refined fractions to 0 (at a sum of 1) or rescale the "
+                    "fixed ones (above 1); the fixed fractions must sum to less than 1", at(fixed[0]), given(fixed[0]),
+                    total=repr(total)))
+        if all(phase.volume_fraction.value == 0 for phase in self.phases.values()):
             problems.append(custom_error(
-                "maud_scale", "incident_intensity and the volume fractions carry the same scale: refine the "
-                "incident intensity with every fraction fixed, or every fraction with it fixed",
+                "maud_scale", "every volume fraction is 0: MAUD would multiply incident_intensity by 0, which leaves "
+                "no pattern; start the refined fractions above 0", at(free[0]), given(free[0])))
+        if i0.refine_flag:
+            problems.append(custom_error(
+                "maud_scale", "incident_intensity and the refined volume fractions carry the same scale: keep "
+                "incident_intensity fixed (MAUD moves it as it rescales the fractions), or fix every fraction",
                 ("instrument", "incident_intensity"), i0.model_dump()))
+        for name, phase in self.phases.items():
+            s = phase.scale
+            if s is not None and s.refine_flag:
+                problems.append(custom_error(
+                    "maud_scale", "with refined volume fractions each phase's scale stays fixed: refine the fractions "
+                    "(MAUD's quantitative phase analysis) or, with every fraction fixed, the phases' scale, not both",
+                    ("phases", name, "scale"), s.model_dump()))
+            elif s is not None and s.value != 1.0:
+                problems.append(custom_error(
+                    "maud_scale", "with refined volume fractions the phase's scale is 1 (or left out): MAUD's weight % "
+                    "leaves the scale out, so another value would misreport the composition", ("phases", name, "scale"),
+                    s.model_dump()))
         return problems
+
+    def _scale_path(self, i0: P) -> list[InitErrorDetails]:
+        """MPD-79..MPD-81: every fraction fixed, the phase scale factors refinable. Only the products I0 * v * S change
+        the pattern, so among I0 and the scale of each phase that contributes (v > 0 and S > 0; S left out is 1,
+        fixed) one stays fixed (MQ-93; probe ``maud-phase-scale-paths`` E)."""
+        problems = []
+        anchored = not i0.refine_flag
+        for name, phase in self.phases.items():
+            s, v = phase.scale, phase.volume_fraction.value
+            if s is not None and s.refine_flag and v == 0:
+                problems.append(custom_error(
+                    "maud_scale", "{name}'s volume_fraction is 0, so its scale has no effect on the pattern and "
+                    "cannot be refined: fix it", ("phases", name, "scale"), s.model_dump(), name=name))
+            if v > 0 and (s is None or (s.value > 0 and not s.refine_flag)):
+                anchored = True
+        if not anchored:
+            problems.append(custom_error(
+                "maud_scale", "incident_intensity and the scale of every phase that contributes to the pattern are all "
+                "refined, but only their products change it, so they have no unique solution: fix incident_intensity "
+                "or the scale of one phase with a volume_fraction above 0", ("instrument", "incident_intensity"),
+                i0.model_dump()))
+        return problems
+
+    def _fractions_rescaled(self) -> list[StructuredWarning]:
+        """MPD-82 (1): every fraction fixed and their sum as MAUD reads it above 1. MAUD divides every fraction by the
+        sum and multiplies I0 by it before each computation, which keeps the computed pattern (probe
+        ``maud-phase-scale-mixed`` W, MQ-94) but not the values as written; suggested instead: each fraction / sum,
+        truncated to 9 decimals (short enough for MAUD to read exactly, and summing to at most 1)."""
+        if any(phase.volume_fraction.refine_flag for phase in self.phases.values()):
+            return []
+        values = {name: phase.volume_fraction.value for name, phase in self.phases.items()}
+        total = maud_fraction_sum(values.values())
+        if total <= 1.0 + FRACTION_SUM_MARGIN:
+            return []
+        rounded = [f"{name} {v!r} as {maud_read(v)!r}" for name, v in values.items() if maud_read(v) != v]
+        how = (f" (MAUD reads a value written with more than {MAUD_EXACT_TEXT_LENGTH} characters in single precision: "
+               + ", ".join(rounded) + ")") if rounded else ""
+        suggested = ", ".join(f"{name} {math.floor(maud_read(v) / total * 1e9) / 1e9!r}" for name, v in values.items())
+        return [StructuredWarning(
+            code="maud_volume_fractions_rescaled",
+            message=(f"the fixed volume fractions sum to {total!r} as MAUD reads them{how}: before each computation "
+                     "MAUD divides every fraction by the sum and multiplies incident_intensity by it, which leaves the "
+                     "computed pattern unchanged, and the output recipe reports MAUD's values. To keep the values as "
+                     f"written, state fractions that sum to at most 1, e.g. {suggested}"),
+            field_path="phases")]
 
     def _xraylib(self) -> list[InitErrorDetails]:
         """MPD-59, MPD-60: the xraylib grid holds every line; ions are computed as neutral atoms there."""
@@ -814,8 +940,8 @@ class RietveldPayload(CoreModel):
 
     def warnings(self) -> list[StructuredWarning]:
         """MPD-68, MPD-70: every default applied (the settings, a single phase's volume fraction, the stand-in layer);
-        MPD-51: f', f'' extrapolated above 30 keV."""
-        found = []
+        MPD-51: f', f'' extrapolated above 30 keV; MPD-82: fixed volume fractions MAUD will rescale."""
+        found = self._fractions_rescaled()
         if len(self.phases) == 1:
             name, phase = next(iter(self.phases.items()))
             if "volume_fraction" not in phase.model_fields_set:

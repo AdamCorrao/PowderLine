@@ -111,6 +111,7 @@ def test_validate_recipe_is_idempotent_and_dispatches_on_schema_name():
 @pytest.mark.parametrize("path, value, kind", [
     (("payload", "background"), None, "value_error"),
     (("payload", "instrument", "corrections", "two_theta_offset"), None, "value_error"),
+    (("payload", "phases", "LaB6", "scale"), None, "value_error"),
     (("payload", "instrument", "broadening", "peak_type"), "Caglioti PV", "literal_error"),
     (("payload", "phases", "LaB6", "peak_broadening", "model"), "anisotropic", "literal_error"),
     (("payload", "instrument", "geometry", "type"), "Image 2D", "literal_error"),
@@ -142,6 +143,7 @@ def test_shape_errors_are_reported_at_the_field(path, value, kind):
     (("phases", "LaB6", "peak_broadening", "crystallite_size"), [0.0, True], ("crystallite_size",)),
     (("phases", "LaB6", "peak_broadening", "rms_microstrain"), [-1e-4, True], ("rms_microstrain",)),
     (("phases", "LaB6", "volume_fraction"), [-1.0, False], ("volume_fraction",)),
+    (("phases", "LaB6", "scale"), [-0.1, False], ("scale",)),
 ])
 def test_values_outside_what_exists_are_refused(path, value, loc_tail):
     r = _recipe()
@@ -329,19 +331,28 @@ def test_hexagonal_refinement_follows_the_site(atoms, refused):
         assert _at(_errors(recipe), *refused)
 
 
-# --- MPD-45: the scale carriers -------------------------------------------------------------------
+# --- the phase scale: MPD-45, MPD-79..MPD-82 (MQ-49, MQ-93, MQ-94) ---------------------------------------
 
 
-def _two_phases(i0_free, v_free):
+def _phases(fractions, i0_free=False, scales=None):
+    """Copies of the LaB6 phase named A, B, C...: ``fractions`` are ``[value, flag]``, ``scales`` a stated
+    ``[value, flag]`` or ``None`` (left out) per phase."""
     r = _recipe()
     p = _payload(r)
     lab6 = p["phases"]["LaB6"]
-    second = copy.deepcopy(lab6)
-    p["phases"] = {"A": lab6, "B": second}
-    for (name, free), v in zip(zip(("A", "B"), v_free), (0.4, 0.6)):
-        p["phases"][name]["volume_fraction"] = [v, free]
+    p["phases"] = {}
+    for i, v in enumerate(fractions):
+        phase = copy.deepcopy(lab6)
+        phase["volume_fraction"] = list(v)
+        if scales is not None and scales[i] is not None:
+            phase["scale"] = list(scales[i])
+        p["phases"]["ABCDEF"[i]] = phase
     p["instrument"]["incident_intensity"] = [1.0, i0_free]
     return r
+
+
+def _two_phases(i0_free, v_free):
+    return _phases([[0.4, v_free[0]], [0.6, v_free[1]]], i0_free)
 
 
 @pytest.mark.parametrize("i0_free, v_free, loc", [
@@ -361,9 +372,11 @@ def test_one_scale_carrier_with_several_phases(i0_free, v_free, loc):
 
 
 def test_several_phases_each_state_a_volume_fraction():
-    r = _two_phases(False, (False, False))
+    r = _two_phases(False, (True, True))
     del _payload(r)["phases"]["B"]["volume_fraction"]
-    assert [t for t, _m in _at(_errors(r), "phases", "B", "volume_fraction")] == ["maud_volume_fraction_needed"]
+    errors = _errors(r)
+    assert [t for t, _m in _at(errors, "phases", "B", "volume_fraction")] == ["maud_volume_fraction_needed"]
+    assert len(errors) == 1  # the default 1 adds no second problem
 
 
 @pytest.mark.parametrize("fraction", [[0.5, False], [1.0, True]])
@@ -371,6 +384,140 @@ def test_one_phase_has_its_fraction_fixed_at_one(fraction):
     r = _recipe()
     _payload(r)["phases"]["LaB6"]["volume_fraction"] = fraction
     assert [t for t, _m in _at(_errors(r), "LaB6", "volume_fraction")] == ["maud_scale"]
+
+
+# the QPA path: refined fractions, MAUD's own workflow (MPD-82; probe maud-phase-scale-mixed)
+
+
+@pytest.mark.parametrize("fractions, scales", [
+    ([[0.5, True], [0.3, True], [0.2, True]], None),  # every fraction refined
+    ([[0.36, False], [0.4, True], [0.24, True]], None),  # a known amount beside refined ones (M2, M3)
+    ([[0.0, False], [0.6, True], [0.4, True]], None),  # a phase at 0 that has disappeared (Z2)
+    ([[0.5, False], [0.0, True], [0.0, True]], None),  # refined ones at 0 beside a fixed nonzero one (Z4)
+    ([[0.5, True], [0.5, True]], [[1.0, False], None]),  # a stated scale of 1, fixed
+])
+def test_the_fraction_path_accepts_what_maud_computes(fractions, scales):
+    schema.validate_recipe(_phases(fractions, scales=scales))
+
+
+@pytest.mark.parametrize("fractions, i0_free, scales, loc, words", [
+    ([[0.5, True], [0.3, False], [0.2, False]], False, None, ("phases", "A", "volume_fraction"), "cannot move"),
+    ([[1.0, False], [0.2, True], [0.2, True]], False, None, ("phases", "A", "volume_fraction"), "sum to 1.0"),
+    ([[0.6, False], [0.6, False], [0.2, True], [0.2, True]], False, None, ("phases", "A", "volume_fraction"),
+     "sum to 1.2"),
+    ([[0.0, True], [0.0, True], [0.0, False]], False, None, ("phases", "A", "volume_fraction"), "every volume"),
+    ([[0.5, True], [0.5, True]], True, None, ("instrument", "incident_intensity"), "same scale"),
+    ([[0.5, True], [0.5, True]], False, [[1.0, True], None], ("phases", "A", "scale"), "not both"),
+    ([[0.5, True], [0.5, True]], False, [None, [0.5, False]], ("phases", "B", "scale"), "misreport"),
+])
+def test_the_fraction_path_refuses_what_maud_computes_wrongly(fractions, i0_free, scales, loc, words):
+    found = _at(_errors(_phases(fractions, i0_free, scales)), *loc)
+    assert [t for t, _m in found] == ["maud_scale"] and words in found[0][1]
+
+
+def test_fixed_fractions_beside_refined_ones_are_summed_as_maud_reads_them():
+    # 0.99999999999 in double precision; MAUD reads both 13-character values in single precision: 1.00000004
+    r = _phases([[0.66666666666, False], [0.33333333333, False], [0.2, True], [0.2, True]])
+    assert [t for t, _m in _at(_errors(r), "phases", "A", "volume_fraction")] == ["maud_scale"]
+
+
+# the scale path: every fraction fixed, the phase scale factors refinable (MPD-79..MPD-81)
+
+
+@pytest.mark.parametrize("fractions, i0_free, scales", [
+    ([[0.6, False], [0.4, False]], True, [[1.0, False], [1.0, True]]),  # I0 and one S free: the other S anchors
+    ([[0.6, False], [0.4, False]], False, [[1.0, True], [1.0, True]]),  # I0 anchors
+    ([[0.6, False], [0.4, False]], True, None),  # every S fixed, I0 alone free: a declared composition rescaled
+    ([[0.5, False], [0.3, False], [0.2, False]], True, [[1.0, True], None, [1.0, True]]),  # a left-out S anchors
+    ([[1.0, False]], False, [[1.0, True]]),  # one phase: S carries the scale
+    ([[1.0, False]], True, None),  # one phase: I0 carries it
+    ([[0.6, False], [0.4, False]], False, [[0.0, False], None]),  # a scale of 0, fixed
+    ([[0.0, False], [0.0, False]], False, None),  # no phase contributes, I0 fixed: background only
+])
+def test_the_scale_path_accepts_one_fixed_member(fractions, i0_free, scales):
+    schema.validate_recipe(_phases(fractions, i0_free, scales))
+
+
+@pytest.mark.parametrize("fractions, scales", [
+    ([[1.0, False]], [[1.0, True]]),
+    ([[0.6, False], [0.4, False]], [[1.0, True], [1.0, True]]),
+    ([[0.5, False], [0.3, False], [0.2, False]], [[1.0, True], [1.0, True], [1.0, True]]),
+    ([[0.0, False], [1.0, False]], [[1.0, False], [1.0, True]]),  # the only fixed S is on a phase at v = 0
+    ([[0.5, False], [0.5, False]], [[0.0, False], [1.0, True]]),  # the only fixed S is 0
+])
+def test_the_scale_path_needs_one_contributing_member_fixed(fractions, scales):
+    found = _at(_errors(_phases(fractions, True, scales)), "instrument", "incident_intensity")
+    assert [t for t, _m in found] == ["maud_scale"] and "no unique solution" in found[0][1]
+
+
+def test_a_refined_scale_needs_a_volume_fraction_above_zero():
+    found = _at(_errors(_phases([[0.0, False], [1.0, False]], False, [[1.0, True], None])), "phases", "A", "scale")
+    assert [t for t, _m in found] == ["maud_scale"] and "no effect" in found[0][1]
+
+
+def test_a_refined_scale_is_refused_in_a_simulation():
+    r = _phases([[0.6, False], [0.4, False]], False, [[1.0, True], None])
+    _payload(r)["refinement_controls"]["iterations"] = 0
+    assert [t for t, _m in _at(_errors(r), "phases", "A", "scale")] == ["simulation_refines"]
+
+
+def test_a_left_out_scale_stays_out_of_the_dump_and_a_stated_one_is_kept():
+    left_out = schema.validate_recipe(_phases([[0.6, False], [0.4, False]])).model_dump()
+    assert "scale" not in left_out["payload"]["phases"]["A"]
+    stated = schema.validate_recipe(_phases([[0.6, False], [0.4, False]], scales=[[1.2, True], None])).model_dump()
+    assert stated["payload"]["phases"]["A"]["scale"] == [1.2, True] and "scale" not in stated["payload"]["phases"]["B"]
+    assert schema.validate_recipe(stated).model_dump() == stated
+
+
+# the fixed-fraction sum, as MAUD reads the values (MPD-82 (1); probe maud-phase-scale-mixed W)
+
+
+@pytest.mark.parametrize("x, read", [
+    (0.5, 0.5), (0.35865048, 0.35865048), (0.123456789, 0.123456789),
+    (1 / 3, 0.33333334), (0.30000000000000004, 0.3), (2 / 3, 0.6666667),
+])
+def test_maud_reads_text_longer_than_12_characters_in_single_precision(x, read):
+    assert schema.maud_read(x) == read
+
+
+@pytest.mark.parametrize("values, total", [
+    ((0.5, 0.3, 0.2), 1.0), ((0.33, 0.56, 0.11), 1.0000000000000002), ((0.1, 0.2, 0.7), 1.0),
+    ((1 / 3, 1 / 3, 1 / 3), 1.00000002), ((0.35865048, 0.43578398, 0.20556556), 1.00000002),
+    ((0.3334, 0.3333, 0.3334), 1.0001), ((0.55, 0.33, 0.22), 1.1), ((0.5, 0.3, 0.1), 0.9),
+])
+def test_the_fraction_sum_is_maud_s_left_to_right_sum(values, total):
+    """The probe's W cases: MAUD rewrote I0 exactly when this sum exceeded 1.0 (its out.par's I0 is the sum)."""
+    assert schema.maud_fraction_sum(values) == pytest.approx(total, rel=0, abs=1e-15)
+
+
+def _rescaled(r) -> list[dict]:
+    return [w for w in collect_warnings(schema.validate_recipe(r)) if w["code"] == "maud_volume_fractions_rescaled"]
+
+
+@pytest.mark.parametrize("values, warned", [
+    ((1 / 3, 1 / 3, 1 / 3), True), ((0.3334, 0.3333, 0.3334), True), ((0.35865048, 0.43578398, 0.20556556), True),
+    ((0.55, 0.33, 0.22), True),
+    ((0.5, 0.3, 0.2), False), ((0.1, 0.2, 0.7), False), ((0.33, 0.56, 0.11), False), ((0.5, 0.3, 0.1), False),
+])
+def test_fixed_fractions_maud_will_rescale_are_warned_about_not_refused(values, warned):
+    found = _rescaled(_phases([[v, False] for v in values]))
+    assert bool(found) == warned
+    if warned:
+        assert found[0]["field_path"] == "payload.phases"
+        assert "leaves the computed pattern unchanged" in found[0]["message"]
+
+
+def test_the_rescale_warning_names_maud_s_rounding_and_suggests_values_maud_keeps():
+    message = _rescaled(_phases([[1 / 3, False]] * 3))[0]["message"]
+    assert "A 0.3333333333333333 as 0.33333334" in message
+    suggested = [float(x) for x in re.findall(r"[A-C] (0\.\d+)", message.split("e.g.")[1])]
+    assert len(suggested) == 3 and all(len(repr(x)) <= 12 for x in suggested)
+    assert schema.maud_fraction_sum(suggested) <= 1.0 + schema.FRACTION_SUM_MARGIN
+    assert not _rescaled(_phases([[x, False] for x in suggested]))
+
+
+def test_refined_fractions_get_no_rescale_warning():
+    assert not _rescaled(_phases([[0.6, True], [0.6, True]]))
 
 
 # --- scatterers, MPD-59/MPD-60: xraylib ------------------------------------------------------------

@@ -205,4 +205,5 @@ WARNING_CODES: Mapping[str, WarningCode] = MappingProxyType({
     "maud_absorption_layer_saturated": WarningCode("maud", "warning"),
     "maud_chebyshev_raw_two_theta": WarningCode("maud", "warning"),
     "maud_anomalous_extrapolated": WarningCode("maud", "warning"),
+    "maud_volume_fractions_rescaled": WarningCode("maud", "warning"),
 })
