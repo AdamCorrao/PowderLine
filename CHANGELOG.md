@@ -13,10 +13,13 @@ own history, on the [versions page](docs/reference/versions.md).
 
 - **MAUD gateway (in progress):** the `maud.rietveld` 0.1.0 schema validates
   recipes for MAUD 3.09 (`pixi install --frozen -e maud`), through the API and
-  the CLI (`--validate-only`); running MAUD is not available yet. Five warning
+  the CLI (`--validate-only`); running MAUD is not available yet. Six warning
   codes: `maud_settings_default_applied`, `maud_volume_fraction_default_applied`,
   `maud_absorption_layer_saturated`, `maud_chebyshev_raw_two_theta`,
-  `maud_anomalous_extrapolated`.
+  `maud_anomalous_extrapolated`, `maud_volume_fractions_rescaled`.
+- MAUD phase scale: each phase has an optional `scale`; with several phases
+  either the volume fractions or `scale` are refined
+  ([MAUD](docs/engines/maud.md#phase-scale), EB-100).
 - `powderline --doctor` reports MAUD: the environment's or a declared one
   (`maud.dir` in `.powderline_config.yaml`), its version, and whether it is the
   pinned build. A declared MAUD that cannot be used is a problem.

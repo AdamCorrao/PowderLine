@@ -93,6 +93,7 @@
 | {ref}`EB-97 <eb-97>` | easydiffraction | Preferred orientation reaches CrysPy only, under the right key | handled |
 | {ref}`EB-98 <eb-98>` | easydiffraction | CrysPy's March correction is Dollase's times r^1.5 | documented |
 | {ref}`EB-99 <eb-99>` | GSAS-II | An aborted refinement keeps a worthless pattern | handled |
+| {ref}`EB-100 <eb-100>` | MAUD | The phase scale: incident intensity, volume fractions and the scale factor | documented |
 
 ## Known issues
 

@@ -10,7 +10,7 @@
 #
 # Fields
 #   id               EB-NN, permanent, never reused.
-#   engine           gsasii | topas | easydiffraction | all
+#   engine           gsasii | topas | easydiffraction | maud | all
 #                    (all: concerns every engine, or compares engines).
 #   versions         the engine version(s) the entry was established on.
 #   topic            one of the topics below.
@@ -1243,6 +1243,39 @@
     the parameters requested.
   you_see: [topas_parameters_not_varied]
   status: warned
+
+- id: EB-100
+  engine: maud
+  versions: MAUD 3.09
+  topic: refinement
+  title: "The phase scale: incident intensity, volume fractions and the scale factor"
+  engine_does: >-
+    A phase's intensity is proportional to I₀ · v · S: the incident intensity,
+    the phase's volume fraction and its optional scale factor. Before every
+    computation MAUD scales refined fractions so that all fractions sum to 1,
+    and multiplies I₀ by their sum before the rescaling, even a fixed I₀.
+    With every fraction fixed, fractions that sum to more than 1 are divided
+    by their sum and I₀ is multiplied by it; the pattern is unchanged. MAUD
+    reads a number longer than 12 characters in single precision, so three
+    fractions written as 0.3333333333333333 sum to 1.00000002 and are
+    rescaled. MAUD's weight % uses v and the densities only, not S. A refined
+    S, I₀ or v pushed below 0 is replaced by its absolute value.
+  powderline_does: >-
+    `maud.rietveld` has a per-phase `scale` (left out: 1, fixed). With
+    several phases the scale is refined on one of two paths. The fraction path
+    is MAUD's own quantitative phase analysis: two or more volume fractions
+    refined, `incident_intensity` fixed, `scale` 1. The scale path fixes every
+    fraction and refines `scale`, so the fixed values stay as written. A
+    validation error refuses exactly one refined fraction, fixed fractions
+    summing to 1 or more beside free ones, every fraction 0,
+    `incident_intensity` refined with the fractions, a refined or non-1
+    `scale` on the fraction path, a free overall scale on the scale path, and
+    a refined `scale` on a phase with volume fraction 0. Fixed fractions that
+    sum to more than 1 as MAUD reads them get a warning that suggests values
+    MAUD keeps. The output recipe reports MAUD's rewritten values once MAUD
+    runs are available.
+  you_see: [validation error, maud_volume_fractions_rescaled]
+  status: documented
 
 # --- Statistics -------------------------------------------------------------
 
